@@ -794,6 +794,15 @@ const radarSincronizarHandler = (e) => {
           if (!fN || typeof fN !== 'object') continue
           // O acervo de normas aninha a identificação (sigla/número/ano) em
           // IdentificacaoNorma/IdentificacaoMateria e a ementa pode vir como EmentaNorma.
+          // Em itens aninhados (Documento > Norma), o ano às vezes fica no envelope pai
+          // (o Documento), não no Norma — guardar a cadeia de envelopes para os fallbacks.
+          const cadeiaItens = []
+          let paiIter = itemN
+          while (paiIter && typeof paiIter === 'object' && cadeiaItens.length < 3) {
+            cadeiaItens.push(paiIter)
+            paiIter =
+              paiIter.Norma || paiIter.Materia || paiIter.Documento || paiIter.ItemDocumento || null
+          }
           const idNorma =
             chaveTolerante(fN, 'IdentificacaoNorma') ||
             chaveTolerante(fN, 'IdentificacaoMateria') ||
@@ -813,13 +822,74 @@ const radarSincronizarHandler = (e) => {
               chaveTolerante(fN, 'NumeroNorma') ||
               '',
           ).trim()
-          const anoN = comoTexto(
-            chaveTolerante(idNorma, 'Ano') ||
-              chaveTolerante(fN, 'Ano') ||
-              chaveTolerante(fN, 'AnoMateria') ||
-              chaveTolerante(fN, 'AnoNorma') ||
-              '',
-          ).trim()
+          // O campo Ano do acervo do Senado varia de nome/embrulho entre endpoints e versões
+          // do XSD (Ano, AnoNorma, AnoMateria, {_text: "..."}): cadeia de candidatos +
+          // fallbacks, porque um ano vazio quebra o casamento do alvo prioritário.
+          const primeiroAnoEmData = (objData, listaCampos) => {
+            for (let dIdx = 0; dIdx < listaCampos.length; dIdx++) {
+              const t = comoTexto(chaveTolerante(objData, listaCampos[dIdx]) || '').trim()
+              const mAno = t.match(/\b(20\d{2})\b/)
+              if (mAno) return mAno[1]
+            }
+            return ''
+          }
+          let anoN = ''
+          const candidatosAno = [
+            chaveTolerante(idNorma, 'Ano'),
+            chaveTolerante(fN, 'Ano'),
+            chaveTolerante(fN, 'AnoMateria'),
+            chaveTolerante(fN, 'AnoNorma'),
+            chaveTolerante(fN, 'AnoDocumento'),
+            chaveTolerante(idNorma, 'AnoNorma'),
+            chaveTolerante(idNorma, 'AnoMateria'),
+          ]
+          for (let aCIdx = 0; aCIdx < candidatosAno.length; aCIdx++) {
+            const tAnoC = comoTexto(candidatosAno[aCIdx]).trim()
+            if (/^\d{4}$/.test(tAnoC)) {
+              anoN = tAnoC
+              break
+            }
+          }
+          if (!anoN) {
+            // Fallback 1: qualquer chave cujo nome contenha "ano" com um ano plausível no valor
+            const buscarAnoEmChaves = (obj) => {
+              if (!obj || typeof obj !== 'object') return ''
+              const chaves = Object.keys(obj)
+              for (let kIdx = 0; kIdx < chaves.length; kIdx++) {
+                if (!/ano/i.test(chaves[kIdx])) continue
+                const tAnoK = comoTexto(obj[chaves[kIdx]]).trim()
+                const mAnoK = tAnoK.match(/\b(20\d{2})\b/)
+                if (mAnoK) return mAnoK[1]
+              }
+              return ''
+            }
+            for (let cIIdx = 0; cIIdx < cadeiaItens.length; cIIdx++) {
+              anoN = buscarAnoEmChaves(cadeiaItens[cIIdx]) || buscarAnoEmChaves(idNorma) || ''
+              if (anoN) break
+            }
+          }
+          if (!anoN) {
+            // Fallback 2: campos de data (assinatura/publicação) carregam o ano da norma
+            for (let cIIdx = 0; cIIdx < cadeiaItens.length && !anoN; cIIdx++) {
+              anoN = primeiroAnoEmData(cadeiaItens[cIIdx], [
+                'DataAssinatura',
+                'DataPublicacao',
+                'DataNorma',
+                'DataMateria',
+                'Data',
+                'DataApresentacao',
+              ])
+            }
+          }
+          if (!anoN) {
+            console.log(
+              '[Radar] Senado: norma com Ano ilegível (chaves do item: ' +
+                JSON.stringify(Object.keys(fN)) +
+                '; id: ' +
+                JSON.stringify(idNorma) +
+                ') — o casamento do alvo fica tolerante a ano vazio.',
+            )
+          }
           const ementaN = comoTexto(
             chaveTolerante(fN, 'Ementa') ||
               chaveTolerante(fN, 'EmentaMateria') ||
@@ -892,7 +962,8 @@ const radarSincronizarHandler = (e) => {
             rawAlvoStr.slice(0, 800),
           )
           const arrAlvo = extrairNormasSenado(JSON.parse(rawAlvoStr))
-          // DIAGNÓSTICO: quantidade extraída e 1º item normalizado.
+          // DIAGNÓSTICO: quantidade extraída e TODAS as normas extraídas (não só a 1ª),
+          // para auditar os campos reais de cada registro (ex.: campo Ano vazio na LCP).
           console.log(
             '[Radar] Senado: ' +
               arrAlvo.length +
@@ -902,12 +973,31 @@ const radarSincronizarHandler = (e) => {
               alvoA.ano,
           )
           if (arrAlvo.length > 0) {
-            console.log('[Radar] 1ª norma extraída:', JSON.stringify(arrAlvo[0]))
+            console.log('[Radar] Normas extraídas do alvo:', JSON.stringify(arrAlvo))
           }
           for (let fIdx = 0; fIdx < arrAlvo.length; fIdx++) {
             const nAlvo = arrAlvo[fIdx]
             if (!nAlvo || !nAlvo.numero) continue
-            if (String(nAlvo.numero) !== alvoA.numero || String(nAlvo.ano) !== alvoA.ano) continue
+            // Casamento TOLERANTE por numero+ano: quando o ano extraído vier vazio/ilegível,
+            // NÃO descartar o registro — tentar chaves alternativas (feitas na extração) e
+            // aceitar com o ano do alvo, logando o motivo. Só corta quando o ano é LEGÍVEL
+            // e divergente do alvo (ex.: DLG 239/2026 com ano 2026 e sigla não-casada).
+            const numeroCasa = String(nAlvo.numero) === alvoA.numero
+            const anoLegivel = String(nAlvo.ano || '').trim() !== ''
+            if (!numeroCasa) continue
+            if (anoLegivel && String(nAlvo.ano) !== alvoA.ano) continue
+            if (!anoLegivel) {
+              console.log(
+                '[Radar] Norma nº ' +
+                  nAlvo.numero +
+                  ' com ano ilegível — NÃO descartada; segue para verificação de sigla/pertinência contra o alvo ' +
+                  alvoA.numero +
+                  '/' +
+                  alvoA.ano +
+                  ' (ano herdado do alvo).',
+              )
+              nAlvo.ano = alvoA.ano
+            }
             // ALVO PRIORITÁRIO não pode ser descartado pelo filtro de pertinência: a ementa
             // oficial da LC 239/2026 fala em "estabilidade macroeconômica" e não cita REIDI/
             // CBS/Lucro Presumido. Quando o número+ano casa com o alvo E a sigla normalizada
@@ -921,6 +1011,25 @@ const radarSincronizarHandler = (e) => {
               !pertinenteNormaTexto(textoAlvo, siglaAlvoN, nAlvo.numero, nAlvo.ano)
             )
               continue
+            console.log(
+              '[Radar] Senado: norma ' +
+                nAlvo.sigla +
+                ' ' +
+                nAlvo.numero +
+                '/' +
+                nAlvo.ano +
+                (ehAlvoSigla
+                  ? ' CASA com o alvo prioritário '
+                  : ' pertinente por texto para o alvo ') +
+                alvoA.rotulo +
+                ' ' +
+                alvoA.numero +
+                '/' +
+                alvoA.ano +
+                ' (sigla normalizada: ' +
+                siglaAlvoN +
+                ').',
+            )
             if (ehAlvoSigla) {
               console.log(
                 '[Radar Tributário] Alvo prioritário aceito sem filtro de pertinência: ' +
@@ -935,7 +1044,9 @@ const radarSincronizarHandler = (e) => {
               )
             }
             if (
-              !registrosNormas.some((x) => x.sigla === nAlvo.sigla && x.numero === nAlvo.numero)
+              !registrosNormas.some(
+                (x) => x.sigla === nAlvo.sigla && x.numero === nAlvo.numero && x.ano === nAlvo.ano,
+              )
             ) {
               registrosNormas.push(nAlvo)
               adicionouAlvo = true
@@ -1009,8 +1120,25 @@ const radarSincronizarHandler = (e) => {
         if (!normaL.numero) continue
         const siglaNormL = normalizarSiglaNorma(normaL.sigla)
         const textoPertinencia = normaL.sigla + ' ' + normaL.numero + ' ' + normaL.ementa
-        if (!pertinenteNormaTexto(textoPertinencia, siglaNormL, normaL.numero, normaL.ano)) continue
-        // Filtro de ano: apenas normas novas (2026 em diante)
+        // Registro casado com o alvo prioritário (numero+ano+sigla) não passa de novo pelo
+        // filtro de pertinência textual — o alvo foi aceito sem ele no loop acima.
+        const ehAlvoPrioritario =
+          alvosPrioritariosSenado.some(
+            (a) =>
+              a.numero === String(normaL.numero || '') &&
+              a.ano === String(normaL.ano || '') &&
+              a.siglas.indexOf(siglaNormL) !== -1,
+          ) ||
+          registrosNormas.some(
+            (x) => x.sigla === normaL.sigla && x.numero === normaL.numero && x.ano === normaL.ano,
+          )
+        if (
+          !ehAlvoPrioritario &&
+          !pertinenteNormaTexto(textoPertinencia, siglaNormL, normaL.numero, normaL.ano)
+        )
+          continue
+        // Filtro de ano: apenas normas novas (2026 em diante). Registro vindo do casamento
+        // do alvo prioritário tem o ano herdado do alvo (nunca vazio), então anoDoc ≥ 2026.
         const anoDoc = parseInt(normaL.ano, 10)
         if (!anoDoc || anoDoc < 2026) continue
 
