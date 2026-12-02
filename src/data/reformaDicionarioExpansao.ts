@@ -110,6 +110,26 @@ export const NOVOS_DICIONARIO_MNEMONICOS: SiglaMnemonic[] = [
     icone: 'Calculator',
   },
   {
+    sigla: 'CGSN 196/2026',
+    nomeOficial: 'Resolução CGSN 196/2026 — fim do regime de caixa no Simples',
+    truqueMemoria: 'Dezembro/2026 soma tudo que estava A RECEBER; 2027 é só COMPETÊNCIA',
+    definicaoSimples:
+      'Resolução do Comitê Gestor do Simples Nacional (PGs 11 e 12/2026) que encerra a régua de caixa do Simples Nacional na transição da Reforma Tributária. Na apuração de transição de dezembro/2026, a empresa deve somar à base do IBS/CBS tudo que estava a receber em 31/12/2026 (valores ainda não recebidos que já teriam sido tributados no regime de caixa). A partir de 2027, a tributação passa a ser exclusivamente pelo regime de competência: a receita entra na apuração na emissão da nota fiscal, inclusive quando o cliente ainda não pagou ou pagou antecipadamente (recebimentos antecipados também entram na competência da emissão).',
+    exemploPratico:
+      'Uma empresa do Simples com R$ 50 mil de notas de dezembro/2026 ainda não recebidas em 31/12/2026 soma esses R$ 50 mil na apuração de transição, para não perder a tributação em caixa que vinha fazendo. Em 2027, se emitir uma nota em janeiro com recebimento só em abril, o IBS/CBS é apurado em janeiro — na emissão da nota — e não em abril quando o dinheiro cair.',
+    icone: 'CalendarClock',
+  },
+  {
+    sigla: 'LC 239/2026',
+    nomeOficial: 'LC 239/2026 — Lucro Presumido e teto do REIDI',
+    truqueMemoria: 'LC 239/2026 regula a TRANSIÇÃO da LC 214 para o Lucro Presumido e o REIDI',
+    definicaoSimples:
+      'Lei Complementar sancionada em 24/11/2026 que regulamenta a transição da LC 214/2025 (Lei Geral do IBS e da CBS) para as empresas do Lucro Presumido: disciplina a migração das bases de PIS/COFINS cumulativos para o regime regular do IVA Dual (com crédito pleno), os procedimentos de apuração da fase de transição e o teto do REIDI (Regime Especial de Incentivos para o Desenvolvimento da Infraestrutura) dentro do novo sistema.',
+    exemploPratico:
+      'Uma construtora de infraestrutura no Lucro Presumido que já estava no REIDI mantém o benefício dentro do teto definido pela LC 239/2026; a partir de 2027 ela passa a apurar CBS (11,3468% de referência TCU) e IBS no regime regular, com crédito pleno das entradas, deixando os 3,65% de PIS/COFINS cumulativos.',
+    icone: 'Landmark',
+  },
+  {
     sigla: 'Lucro Real',
     nomeOficial: 'Regime de Tributação do Lucro Real (Lei 9.718/1998)',
     truqueMemoria:
@@ -126,6 +146,25 @@ export const NOVOS_DICIONARIO_MNEMONICOS: SiglaMnemonic[] = [
 // 2. NOVOS CARDS DO GLOSSÁRIO/FAQ (MESMO PADRÃO ConfusaoComum)
 // ==========================================================
 export const NOVOS_CONFUSOES_COMUNS: ConfusaoComum[] = [
+  {
+    comparativo:
+      'Regime de caixa versus regime de competência no Simples (Resolução CGSN 196/2026)',
+    termoA: 'Até dezembro/2026 — regime de caixa (receita no recebimento)',
+    termoB: 'A partir de 2027 — regime de competência (receita na emissão da nota)',
+    diferencaPratica:
+      'No regime de caixa, a empresa do Simples tributava a receita quando o cliente pagava. Com a Resolução CGSN 196/2026 (PGs 11 e 12/2026), a apuração de transição de dezembro/2026 soma TUDO que estava a receber em 31/12/2026 — os recebíveis que ainda não haviam caído — para que nenhum valor escape da última apuração em caixa. A partir de 2027 vale exclusivamente o regime de competência: a receita é tributada na emissão da nota fiscal, inclusive recebimentos antecipados e valores a receber.',
+    dicaMnemônica:
+      'Dezembro/2026 fecha a conta do caixa (some o que estava a receber em 31/12); 2027 em diante, a nota fiscal é o gatilho — emitiu, tributou.',
+  },
+  {
+    comparativo: 'Lucro Presumido na transição — LC 239/2026 e teto do REIDI',
+    termoA: 'Lucro Presumido de hoje (PIS/COFINS cumulativos 3,65%)',
+    termoB: 'Lucro Presumido na transição (LC 239/2026, IBS/CBS no regime regular)',
+    diferencaPratica:
+      'Hoje o Lucro Presumido recolhe PIS/COFINS cumulativos (3,65% sobre a receita). A LC 239/2026, sancionada em 24/11/2026, regulamenta a transição da LC 214/2025 para esse regime: a partir de 2027 a empresa apura IBS/CBS no regime regular com crédito pleno das entradas, observadas as regras de apuração da fase de transição e o teto do REIDI para os beneficiários do regime especial de infraestrutura.',
+    dicaMnemônica:
+      'LC 239/2026 = "manual de transição" do Lucro Presumido: define como sai o 3,65% e entra o IBS/CBS, com teto no REIDI.',
+  },
   {
     comparativo: 'Simples Tradicional versus Simples Híbrido',
     termoA: 'Simples Tradicional (tudo no DAS)',

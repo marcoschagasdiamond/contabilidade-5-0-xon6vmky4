@@ -709,6 +709,33 @@ export default function Legislacao() {
         </div>
       </section>
 
+      {/* ALERTA DESTACADO — AÇÃO DEZEMBRO/2026 (Resolução CGSN 196/2026) */}
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 mt-6">
+        <div
+          role="alert"
+          className="rounded-xl border-2 border-amber-400 bg-amber-50 text-amber-950 p-5 sm:p-6 shadow-md"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="flex-1 space-y-2">
+              <p className="font-heading font-extrabold text-sm sm:text-base uppercase tracking-wide">
+                Ação em dezembro/2026 — fim do regime de caixa no Simples Nacional (Resolução CGSN
+                196/2026)
+              </p>
+              <p className="text-xs sm:text-sm leading-relaxed">
+                Na apuração de transição, some tudo que estava a receber em 31/12/2026. A partir de
+                2027, apenas regime de competência.
+              </p>
+            </div>
+            <Link
+              to="/reforma-tributaria/dicionario"
+              className="shrink-0 inline-flex items-center justify-center text-xs font-bold h-10 px-4 rounded-xl bg-amber-400 hover:bg-amber-500 text-amber-950 transition-all"
+            >
+              Ver no Dicionário/FAQ
+            </Link>
+          </div>
+        </div>
+      </div>
+
       <main className="max-w-[1200px] mx-auto px-4 sm:px-6 mt-8 space-y-10">
         {/* QUADRO DE GRANDE DESTAQUE: RADAR DE ALERTAS & ALÍQUOTAS CBS/IBS (Padrão Diamond Group, sem ícones) */}
         <section aria-labelledby="titulo-radar-alertas">

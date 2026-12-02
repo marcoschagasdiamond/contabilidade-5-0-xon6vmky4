@@ -66,6 +66,14 @@ export default function SubpageCalendario() {
           </div>
         </div>
 
+        {/* NOTA DE PARÂMETRO OFICIAL (TCU) */}
+        <div className="mb-10 rounded-xl border border-amber-300 bg-amber-50 text-amber-950 p-4 text-xs sm:text-sm leading-relaxed">
+          <strong className="font-bold">Parâmetro oficial:</strong> o Tribunal de Contas da União
+          (TCU) aprovou em 28/10/2026 a CBS de referência em 11,3468% para 2027 — o Senado Federal
+          tem até 15/12/2026 para fixá-la por resolução (Processo TC 018.945/2026-8). Selecione o
+          ano 2027 para ver o impacto no cronograma.
+        </div>
+
         {/* DETALHE DO ANO SELECIONADO */}
         <div className="bg-white rounded-2xl border-2 border-[#D4AF37]/50 p-6 sm:p-8 shadow-md mb-12">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100 mb-6">

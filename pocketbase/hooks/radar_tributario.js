@@ -845,7 +845,9 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
         for (let vIdx = 0; vIdx < urlsVariaveis.length; vIdx++) {
           const antesTipo = registrosNormas.length
           try {
-            const resNormas = consultarComRetry(urlsVariaveis[vIdx], 20, 2)
+            // Listagem pesada da API de Normas do Senado: timeout alto (45s) e 4 tentativas,
+            // pois a listagem completa por sigla+ano costuma estourar timeouts curtos.
+            const resNormas = consultarComRetry(urlsVariaveis[vIdx], 45, 4)
             const dataNormas = JSON.parse(String(resNormas.raw || '{}'))
             const arrNormas = extrairNormasSenado(dataNormas)
             for (let nIdx = 0; nIdx < arrNormas.length; nIdx++) {
@@ -877,8 +879,8 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
         try {
           const res239 = consultarComRetry(
             'https://legis.senado.leg.br/dadosabertos/legislacao/lista?sigla=LC&numero=239&ano=2026&formato=json',
-            20,
-            2,
+            45,
+            4,
           )
           const arr239 = extrairNormasSenado(JSON.parse(String(res239.raw || '{}')))
           for (let fIdx = 0; fIdx < arr239.length; fIdx++) {
@@ -1415,10 +1417,56 @@ routerAdd('GET', '/backend/v1/radar/diag-senado', (e) => {
       'titulo ~ "LC 239" && fonte = "API de Normas do Senado"',
     )
   } catch (_) {}
+  let contagemCgsn = 0
+  try {
+    contagemCgsn = $app.countRecords(
+      'notificacoes_tributarias',
+      'titulo ~ "196" && fonte = "API de Normas do Senado"',
+    )
+  } catch (_) {}
+
+  // 4. SEGUNDA varredura real — deve ser no-op (dedupe): nenhum registro novo
+  let resposta2 = null
+  try {
+    const resSync2 = $http.send({
+      url: base + '/backend/v1/radar/sincronizar',
+      method: 'POST',
+      timeout: 120,
+      headers: { Accept: 'application/json', 'User-Agent': 'Contabilidade50-RadarDiag/1.0' },
+    })
+    resposta2 = JSON.parse(String(resSync2.raw || '{}'))
+  } catch (errDiag2) {
+    resposta2 = { erro: String(errDiag2) }
+  }
+
+  // 5. Contagens APÓS a 2ª varredura (devem ser iguais às da 1ª — dedupe comprovado)
+  let contagem239Depois = 0
+  try {
+    contagem239Depois = $app.countRecords(
+      'notificacoes_tributarias',
+      'titulo ~ "LC 239" && fonte = "API de Normas do Senado"',
+    )
+  } catch (_) {}
+  let contagemCgsnDepois = 0
+  try {
+    contagemCgsnDepois = $app.countRecords(
+      'notificacoes_tributarias',
+      'titulo ~ "196" && fonte = "API de Normas do Senado"',
+    )
+  } catch (_) {}
+  let totalDepois = 0
+  try {
+    totalDepois = $app.countRecords('notificacoes_tributarias', '')
+  } catch (_) {}
 
   return e.json(200, {
-    varredura: resposta,
+    varredura1: resposta,
+    varredura2: resposta2,
     notificacoesLC239: contagem239,
+    notificacoesLC239Depois: contagem239Depois,
+    notificacoesCgsn196: contagemCgsn,
+    notificacoesCgsn196Depois: contagemCgsnDepois,
+    totalNotificacoesApos: totalDepois,
     registrosSondaRemovidos: removidas,
   })
 })

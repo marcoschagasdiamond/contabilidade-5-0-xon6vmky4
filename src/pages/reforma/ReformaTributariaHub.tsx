@@ -75,6 +75,10 @@ export default function ReformaTributariaHub() {
             <span className="text-xs text-slate-300">Não-Cumulatividade Plena</span>
           </div>
         </div>
+        <p className="max-w-6xl mx-auto mt-3 text-center text-[11px] sm:text-xs text-slate-300">
+          Parâmetro oficial mais recente: CBS de referência TCU em 11,3468% para 2027 (deliberação
+          plenária de 28/10/2026) — o Senado Federal tem até 15/12/2026 para fixá-la por resolução.
+        </p>
       </div>
 
       {/* CONTEÚDO PRINCIPAL: OS 9 MÓDULOS */}

@@ -130,6 +130,11 @@ export default function SubpageVisaoGeral() {
           <p className="text-slate-300 text-sm mb-6 leading-relaxed">
             A migração do modelo antigo para o novo será suave e progressiva ao longo de 8 anos:
           </p>
+          <p className="text-xs text-slate-400 mb-6 leading-relaxed">
+            Parâmetro oficial mais recente: o Tribunal de Contas da União (TCU) aprovou em
+            28/10/2026 a CBS de referência em 11,3468% para 2027 — o Senado Federal tem até
+            15/12/2026 para fixá-la por resolução (Processo TC 018.945/2026-8).
+          </p>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="bg-white/5 border border-white/10 rounded-xl p-4">
@@ -145,6 +150,7 @@ export default function SubpageVisaoGeral() {
               <h4 className="font-bold text-white text-sm mt-1">CBS Cheia + IS</h4>
               <p className="text-xs text-slate-300 mt-2">
                 PIS e COFINS extintos. CBS entra em vigor a 8,7% e Imposto Seletivo passa a incidir.
+                CBS de referência TCU: 11,3468% para 2027 (deliberação de 28/10/2026).
               </p>
             </div>
 

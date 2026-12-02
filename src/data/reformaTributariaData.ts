@@ -202,17 +202,19 @@ export const CALENDARIO_DETALHADO = [
     status: 'Impacto federal imediato',
     badge: 'CBS em vigor',
     cor: 'blue',
-    cbsAliquota: '8,7% (alíquota cheia com redução transitória de 0,1 p.p.)',
+    cbsAliquota:
+      '8,7% (alíquota cheia com redução transitória de 0,1 p.p.) — CBS de referência TCU: 11,3468% para 2027 (deliberação de 28/10/2026, Senado tem até 15/12/2026 para fixar por resolução)',
     ibsAliquota: '0,05% estadual + 0,05% municipal (compensável com ICMS/ISS)',
     tributosAntigos: 'PIS e COFINS EXTINTOS! IPI reduzido a zero (exceto Zona Franca de Manaus)',
     simplesNacional: 'Entra a cota de CBS dentro do DAS (15,33% da guia comercial)',
     detalhes:
-      'Fim oficial do PIS e COFINS. Entra a CBS recolhida pela Receita Federal com sistema de crédito financeiro amplo. Entra em vigor o Imposto Seletivo para itens prejudiciais à saúde e ao meio ambiente.',
+      'Fim oficial do PIS e COFINS. Entra a CBS recolhida pela Receita Federal com sistema de crédito financeiro amplo. Entra em vigor o Imposto Seletivo para itens prejudiciais à saúde e ao meio ambiente. O TCU aprovou a CBS de referência em 11,3468% para 2027 (deliberação plenária de 28/10/2026, Processo TC 018.945/2026-8); o Senado Federal tem até 15/12/2026 para fixá-la por resolução.',
     marcos: [
       'Extinção formal de PIS e COFINS',
       'IPI zerado em todo o país (mantido apenas onde protege ZFM)',
       'Início da cobrança do Imposto Seletivo',
       'Primeiras operações com o mecanismo de Split Payment nos bancos',
+      'TCU aprova CBS de referência de 11,3468% para 2027 (28/10/2026)',
     ],
   },
   {
