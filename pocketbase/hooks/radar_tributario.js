@@ -1581,29 +1581,6 @@ const radarSincronizarHandler = (e) => {
 // fica exposta em produção.
 routerAdd('POST', '/backend/v1/radar/sincronizar', radarSincronizarHandler)
 
-// TEMPORÁRIO (remover antes do commit): disparo one-shot da varredura via cron, para
-// validar em runtime a extração do Senado — POST/GET manuais não são disparáveis pelas
-// ferramentas deste run.
-cronAdd('radar-validacao-oneshot', '38 15 2 12 *', () => {
-  console.log('[Radar] Cron one-shot de validação: disparando POST /backend/v1/radar/sincronizar')
-  try {
-    const res = $http.send({
-      url: $os.getenv('PB_INSTANCE_URL') + '/backend/v1/radar/sincronizar',
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + $os.getenv('PB_SUPERUSER_TOKEN') },
-      timeout: 120,
-    })
-    console.log(
-      '[Radar] Cron one-shot: status',
-      res.status,
-      '— corpo:',
-      String(res.raw).slice(0, 700),
-    )
-  } catch (errCron) {
-    console.log('[Radar] Cron one-shot falhou:', errCron)
-  }
-})
-
 // 3. ENDPOINT DE BUSCA DE LEGISLAÇÃO TRIBUTÁRIA
 routerAdd('GET', '/backend/v1/legislacao/pesquisa', (e) => {
   try {
