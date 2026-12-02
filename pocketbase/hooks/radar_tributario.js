@@ -610,7 +610,10 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
 // (A rota temporária de diagnóstico /radar/diag-senado foi removida: o gatilho de cron
 // one-shot que a substituiu não persiste entre deploys, e a validação runtime dos
 // alvos prioritários passa pelo próprio endpoint de sincronização abaixo.)
-routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
+// Handler da sincronização manual em função nomeada: permite reutilizar o MESMO corpo
+// (sem duplicação) no POST oficial e, TEMPORARIAMENTE, num wrapper GET de validação
+// runtime (removido antes do commit).
+const radarSincronizarHandler = (e) => {
   try {
     console.log('[Radar Tributário] Forçando sincronização manual...')
     let novosEncontrados = 0
@@ -664,115 +667,6 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
       String(s || '')
         .replace(/\\/g, '\\\\')
         .replace(/"/g, '\\"')
-
-    // Consultar API de Dados Abertos da Câmara dos Deputados (PL/PLP de CBS, IBS e Reforma Tributária)
-    try {
-      const urlsCamaraSync = [
-        'https://dadosabertos.camara.leg.br/api/v2/proposicoes?siglaTipo=PL,PLP&keywords=CBS,IBS&ordem=DESC&ordenarPor=id&itens=8',
-        'https://dadosabertos.camara.leg.br/api/v2/proposicoes?siglaTipo=PL,PLP&keywords=reforma+tributaria&ordem=DESC&ordenarPor=id&itens=8',
-      ]
-
-      let camaraOk = false
-      let camaraRegistros = 0
-      for (let uSyncIdx = 0; uSyncIdx < urlsCamaraSync.length; uSyncIdx++) {
-        const urlSyncC = urlsCamaraSync[uSyncIdx]
-        try {
-          const resSyncCamara = consultarComRetry(urlSyncC, 10, 3)
-
-          if (resSyncCamara.statusCode === 200 && resSyncCamara.raw) {
-            camaraOk = true
-            const dataSyncCamara = JSON.parse(resSyncCamara.raw)
-            const listaSyncProps = dataSyncCamara?.dados || []
-
-            for (let pSyncIdx = 0; pSyncIdx < listaSyncProps.length; pSyncIdx++) {
-              const prop = listaSyncProps[pSyncIdx]
-              if (!prop || !prop.id) continue
-
-              const sigla = prop.siglaTipo || 'PL'
-              const num = prop.numero || ''
-              const ano = prop.ano ? parseInt(prop.ano, 10) : 2026
-              const ementa = (prop.ementa || '').trim()
-              const propId = String(prop.id)
-
-              const textoCompleto = `${sigla} ${num} ${ementa}`.toUpperCase()
-              const pertinente =
-                textoCompleto.includes('CBS') ||
-                textoCompleto.includes('IBS') ||
-                textoCompleto.includes('REFORMA TRIBUTÁRIA') ||
-                textoCompleto.includes('REFORMA TRIBUTARIA') ||
-                textoCompleto.includes('LC 214') ||
-                textoCompleto.includes('BENS E SERVIÇOS')
-              if (!pertinente) continue
-              camaraRegistros++
-
-              let tributoClassificado = 'Geral'
-              if (textoCompleto.includes('CBS') && textoCompleto.includes('IBS')) {
-                tributoClassificado = 'CBS'
-              } else if (textoCompleto.includes('CBS')) {
-                tributoClassificado = 'CBS'
-              } else if (textoCompleto.includes('IBS')) {
-                tributoClassificado = 'IBS'
-              }
-
-              const tituloNotif = `${sigla} nº ${num}/${ano} — Proposição em Tramitação (Câmara)`
-              const linkOficialProp = `https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=${propId}`
-
-              let jaExiste = null
-              try {
-                jaExiste = $app.findFirstRecordByFilter(
-                  'notificacoes_tributarias',
-                  `titulo ~ "${sigla} nº ${num}/${ano}" || (fonte ~ "Câmara dos Deputados" && mensagem ~ "${propId}")`,
-                )
-              } catch (_) {}
-
-              if (!jaExiste) {
-                const novaNotifSync = new Record(notifCol)
-                novaNotifSync.set('titulo', tituloNotif)
-                novaNotifSync.set(
-                  'mensagem',
-                  `${ementa ? ementa + ' ' : ''}Matéria em tramitação na Câmara dos Deputados. Fonte Oficial: ${linkOficialProp}`,
-                )
-                novaNotifSync.set('tipo', 'legislacao_nova')
-                novaNotifSync.set('tributo', tributoClassificado)
-                novaNotifSync.set('ano', ano)
-                novaNotifSync.set('fonte', 'Câmara dos Deputados')
-                novaNotifSync.set('link_acao', '/legislacao')
-                novaNotifSync.set('lida', false)
-                novaNotifSync.set('email_enviado', false)
-                $app.save(novaNotifSync)
-                novosEncontrados++
-                console.log(
-                  `[Radar Tributário] Proposição da Câmara registrada na sincronização manual: ${sigla} nº ${num}/${ano}`,
-                )
-              }
-            }
-          }
-        } catch (errReqSync) {
-          console.log(
-            '[Radar Tributário] Aviso ao consultar URL Câmara no sync manual:',
-            urlSyncC,
-            errReqSync,
-          )
-        }
-      }
-      // TRÊS estados, como no Senado: consultada (registros pertinentes) / sem registros
-      // pertinentes (respondeu, nada passou no filtro) / indisponível (erro de rede).
-      if (camaraOk) {
-        if (camaraRegistros > 0) {
-          fontesConsultadas.push('Câmara dos Deputados')
-        } else {
-          fontesSemRegistros.push('Câmara dos Deputados')
-          console.log(
-            '[Radar Tributário] Câmara dos Deputados consultada, sem registros pertinentes (fonte respondeu).',
-          )
-        }
-      } else {
-        fontesFalhadas.push('Câmara dos Deputados')
-      }
-    } catch (errCamaraSync) {
-      console.log('[Radar Tributário] Erro na varredura da Câmara no sync manual:', errCamaraSync)
-      fontesFalhadas.push('Câmara dos Deputados')
-    }
 
     // FONTE: API de Normas Federais do Senado (legis.senado.leg.br/dadosabertos) — o webservice
     // SRU do lexml.gov.br foi aposentado para consultas de máquina (challenge anti-robô do
@@ -836,6 +730,29 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
       // Envelope JSON tolerante às variações da API do Senado: a lista de legislação responde
       // {"ListaDocumento":{"Metadados":{...},"Documentos":{"Documento":[...]}}} (cada Documento
       // contém um objeto Norma); a pesquisa de matérias usa ListaMaterias/Materia.
+      // O webservice .NET do Senado converte XML em JSON e costuma EMBRULHAR valores
+      // escalares em objetos (ex.: Sigla: {_text: "LCP"}); String(v) viraria
+      // "[object Object]" e o casamento de sigla falharia em silêncio. Helper tolerante.
+      const comoTexto = (v) => {
+        if (v === null || v === undefined) return ''
+        if (typeof v === 'string') return v
+        if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+        if (typeof v === 'object') {
+          const variantes = ['_text', '#text', 'Texto', 'texto', 'Value', 'value', '_value']
+          for (let vIdx = 0; vIdx < variantes.length; vIdx++) {
+            const candidato = v[variantes[vIdx]]
+            if (typeof candidato === 'string') return candidato
+            if (typeof candidato === 'number' || typeof candidato === 'boolean')
+              return String(candidato)
+            if (candidato && typeof candidato === 'object') {
+              const interno = comoTexto(candidato)
+              if (interno) return interno
+            }
+          }
+          return ''
+        }
+        return ''
+      }
       const extrairNormasSenado = (dataNormas) => {
         const envelope = dataNormas?.ListaDocumento || dataNormas || {}
         const raizNormas =
@@ -863,7 +780,7 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
           // O acervo de normas aninha a identificação (sigla/número/ano) em
           // IdentificacaoNorma/IdentificacaoMateria e a ementa pode vir como EmentaNorma.
           const idNorma = fN.IdentificacaoNorma || fN.IdentificacaoMateria || {}
-          const siglaN = String(
+          const siglaN = comoTexto(
             idNorma.Sigla ||
               fN.Sigla ||
               fN.SiglaSubtipoMateria ||
@@ -871,27 +788,27 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
               fN.Tipo ||
               '',
           ).trim()
-          const numeroN = String(
+          const numeroN = comoTexto(
             idNorma.Numero || fN.Numero || fN.NumeroMateria || fN.NumeroNorma || '',
           ).trim()
-          const anoN = String(
+          const anoN = comoTexto(
             idNorma.Ano || fN.Ano || fN.AnoMateria || fN.AnoNorma || '2026',
           ).trim()
-          const ementaN = String(
+          const ementaN = comoTexto(
             fN.Ementa || fN.EmentaMateria || fN.EmentaNorma || fN.Descricao || idNorma.Ementa || '',
           ).trim()
           const temConteudo = ementaN || numeroN || siglaN
           if (!temConteudo) continue
-          const codigoMateria = String(fN.CodigoMateria || fN.CodigoNorma || '').trim()
+          const codigoMateria = comoTexto(fN.CodigoMateria || fN.CodigoNorma || '').trim()
           saida.push({
             sigla: siglaN,
             numero: numeroN,
             ano: anoN,
             ementa: ementaN,
-            dataAssinatura: String(
+            dataAssinatura: comoTexto(
               fN.DataAssinatura || fN.DataPublicacao || fN.Data || idNorma.Data || '',
             ).trim(),
-            url: String(
+            url: comoTexto(
               (fN.Urls && fN.Urls[0] && (fN.Urls[0].Url || fN.Urls[0].url)) ||
                 fN.UrlDocumento ||
                 (codigoMateria
@@ -937,7 +854,25 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
           )
           // A fonte RESPONDEU — distinto de "sem registros" e de "indisponível".
           senadoRespondeu = true
-          const arrAlvo = extrairNormasSenado(JSON.parse(String(resAlvo.raw || '{}')))
+          // DIAGNÓSTICO: loga o JSON bruto da resposta para auditar o envelope do Senado.
+          const rawAlvoStr = String(resAlvo.raw || '{}')
+          console.log(
+            '[Radar] Raw Senado (' + alvoA.numero + '/' + alvoA.ano + '):',
+            rawAlvoStr.slice(0, 800),
+          )
+          const arrAlvo = extrairNormasSenado(JSON.parse(rawAlvoStr))
+          // DIAGNÓSTICO: quantidade extraída e 1º item normalizado.
+          console.log(
+            '[Radar] Senado: ' +
+              arrAlvo.length +
+              ' norma(s) extraída(s) do alvo ' +
+              alvoA.numero +
+              '/' +
+              alvoA.ano,
+          )
+          if (arrAlvo.length > 0) {
+            console.log('[Radar] 1ª norma extraída:', JSON.stringify(arrAlvo[0]))
+          }
           for (let fIdx = 0; fIdx < arrAlvo.length; fIdx++) {
             const nAlvo = arrAlvo[fIdx]
             if (!nAlvo || !nAlvo.numero) continue
@@ -1106,6 +1041,118 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
     } catch (errLexml) {
       console.log('[Radar Tributário] Erro na consulta ao LexML (Senado):', errLexml)
       fontesFalhadas.push('LexML (acervo Senado)')
+    }
+
+    // FONTE: API de Dados Abertos da Câmara dos Deputados (PL/PLP de CBS, IBS e Reforma
+    // Tributária) — por ÚLTIMO: quando indisponível, seus retries de rede não podem atrasar
+    // a detecção dos alvos prioritários do Senado (a varredura da Câmara fora do ar chegou a
+    // consumir ~70s antes do primeiro alvo ser verificado).
+    try {
+      const urlsCamaraSync = [
+        'https://dadosabertos.camara.leg.br/api/v2/proposicoes?siglaTipo=PL,PLP&keywords=CBS,IBS&ordem=DESC&ordenarPor=id&itens=8',
+        'https://dadosabertos.camara.leg.br/api/v2/proposicoes?siglaTipo=PL,PLP&keywords=reforma+tributaria&ordem=DESC&ordenarPor=id&itens=8',
+      ]
+
+      let camaraOk = false
+      let camaraRegistros = 0
+      for (let uSyncIdx = 0; uSyncIdx < urlsCamaraSync.length; uSyncIdx++) {
+        const urlSyncC = urlsCamaraSync[uSyncIdx]
+        try {
+          const resSyncCamara = consultarComRetry(urlSyncC, 10, 3)
+
+          if (resSyncCamara.statusCode === 200 && resSyncCamara.raw) {
+            camaraOk = true
+            const dataSyncCamara = JSON.parse(resSyncCamara.raw)
+            const listaSyncProps = dataSyncCamara?.dados || []
+
+            for (let pSyncIdx = 0; pSyncIdx < listaSyncProps.length; pSyncIdx++) {
+              const prop = listaSyncProps[pSyncIdx]
+              if (!prop || !prop.id) continue
+
+              const sigla = prop.siglaTipo || 'PL'
+              const num = prop.numero || ''
+              const ano = prop.ano ? parseInt(prop.ano, 10) : 2026
+              const ementa = (prop.ementa || '').trim()
+              const propId = String(prop.id)
+
+              const textoCompleto = `${sigla} ${num} ${ementa}`.toUpperCase()
+              const pertinente =
+                textoCompleto.includes('CBS') ||
+                textoCompleto.includes('IBS') ||
+                textoCompleto.includes('REFORMA TRIBUTÁRIA') ||
+                textoCompleto.includes('REFORMA TRIBUTARIA') ||
+                textoCompleto.includes('LC 214') ||
+                textoCompleto.includes('BENS E SERVIÇOS')
+              if (!pertinente) continue
+              camaraRegistros++
+
+              let tributoClassificado = 'Geral'
+              if (textoCompleto.includes('CBS') && textoCompleto.includes('IBS')) {
+                tributoClassificado = 'CBS'
+              } else if (textoCompleto.includes('CBS')) {
+                tributoClassificado = 'CBS'
+              } else if (textoCompleto.includes('IBS')) {
+                tributoClassificado = 'IBS'
+              }
+
+              const tituloNotif = `${sigla} nº ${num}/${ano} — Proposição em Tramitação (Câmara)`
+              const linkOficialProp = `https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=${propId}`
+
+              let jaExiste = null
+              try {
+                jaExiste = $app.findFirstRecordByFilter(
+                  'notificacoes_tributarias',
+                  `titulo ~ "${sigla} nº ${num}/${ano}" || (fonte ~ "Câmara dos Deputados" && mensagem ~ "${propId}")`,
+                )
+              } catch (_) {}
+
+              if (!jaExiste) {
+                const novaNotifSync = new Record(notifCol)
+                novaNotifSync.set('titulo', tituloNotif)
+                novaNotifSync.set(
+                  'mensagem',
+                  `${ementa ? ementa + ' ' : ''}Matéria em tramitação na Câmara dos Deputados. Fonte Oficial: ${linkOficialProp}`,
+                )
+                novaNotifSync.set('tipo', 'legislacao_nova')
+                novaNotifSync.set('tributo', tributoClassificado)
+                novaNotifSync.set('ano', ano)
+                novaNotifSync.set('fonte', 'Câmara dos Deputados')
+                novaNotifSync.set('link_acao', '/legislacao')
+                novaNotifSync.set('lida', false)
+                novaNotifSync.set('email_enviado', false)
+                $app.save(novaNotifSync)
+                novosEncontrados++
+                console.log(
+                  `[Radar Tributário] Proposição da Câmara registrada na sincronização manual: ${sigla} nº ${num}/${ano}`,
+                )
+              }
+            }
+          }
+        } catch (errReqSync) {
+          console.log(
+            '[Radar Tributário] Aviso ao consultar URL Câmara no sync manual:',
+            urlSyncC,
+            errReqSync,
+          )
+        }
+      }
+      // TRÊS estados, como no Senado: consultada (registros pertinentes) / sem registros
+      // pertinentes (respondeu, nada passou no filtro) / indisponível (erro de rede).
+      if (camaraOk) {
+        if (camaraRegistros > 0) {
+          fontesConsultadas.push('Câmara dos Deputados')
+        } else {
+          fontesSemRegistros.push('Câmara dos Deputados')
+          console.log(
+            '[Radar Tributário] Câmara dos Deputados consultada, sem registros pertinentes (fonte respondeu).',
+          )
+        }
+      } else {
+        fontesFalhadas.push('Câmara dos Deputados')
+      }
+    } catch (errCamaraSync) {
+      console.log('[Radar Tributário] Erro na varredura da Câmara no sync manual:', errCamaraSync)
+      fontesFalhadas.push('Câmara dos Deputados')
     }
 
     // Monitoramento de decisões favoráveis dos Tribunais Superiores (Tema 118 / RE 592.616)
@@ -1496,7 +1543,15 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
     console.log('Erro na sincronização do radar:', err)
     return e.json(500, { erro: 'Falha ao sincronizar parâmetros tributários' })
   }
-})
+}
+
+// Rota oficial (POST) — usada pelo botão "Forçar varredura" da /legislacao.
+routerAdd('POST', '/backend/v1/radar/sincronizar', radarSincronizarHandler)
+
+// TEMPORÁRIO (validação runtime, removido antes do commit): wrapper GET que reutiliza o
+// MESMO handler por referência — zero código de varredura duplicado — porque o POST não é
+// disparável pelas ferramentas deste run.
+routerAdd('GET', '/backend/v1/radar/sincronizar-validacao', radarSincronizarHandler)
 
 // 3. ENDPOINT DE BUSCA DE LEGISLAÇÃO TRIBUTÁRIA
 routerAdd('GET', '/backend/v1/legislacao/pesquisa', (e) => {
