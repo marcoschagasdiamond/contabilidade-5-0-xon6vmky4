@@ -758,16 +758,26 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
     try {
       const pertinenteNormaTexto = (texto) => {
         const t = String(texto || '').toUpperCase()
+        // Normaliza acentos para tolerar variações das ementas do Senado
+        const n = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         return (
           t.includes('IBS') ||
           t.includes('CBS') ||
-          t.includes('REFORMA TRIBUTÁRIA') ||
-          t.includes('REFORMA TRIBUTARIA') ||
+          n.includes('REFORMA TRIBUTARIA') ||
           t.includes('LC 214') ||
           // Ementas citam "Lei Complementar nº 214, de 2025" por extenso
           /N[ºO°]?\s*214\b/.test(t) ||
           t.includes('BENS E SERVIÇOS') ||
-          t.includes('REIDI')
+          t.includes('REIDI') ||
+          // Simples Nacional / regimes de competência e caixa (Resolução CGSN 196/2026)
+          n.includes('SIMPLES NACIONAL') ||
+          n.includes('REGIME DE COMPETENCIA') ||
+          n.includes('REGIME DE CAIXA') ||
+          n.includes('CGSN') ||
+          n.includes('LUCRO PRESUMIDO') ||
+          // LC 239/2026 (Lucro Presumido / teto do REIDI)
+          t.includes('LC 239') ||
+          /N[ºO°]?\s*239\b/.test(t)
         )
       }
       // Envelope JSON tolerante às variações da API do Senado: a lista de legislação responde
@@ -818,7 +828,7 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
         }
         return saida
       }
-      const tiposNormaSenado = ['LC', 'LEI']
+      const tiposNormaSenado = ['LC', 'LEI', 'RES']
       const registrosNormas = []
       // A listagem de normas do Senado filtra por sigla do subtipo (param "sigla"); o param
       // "tipo" é mantido como variação de compatibilidade — tenta "sigla" primeiro e só usa
@@ -1345,25 +1355,34 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
   }
 })
 
-// TEMPORÁRIO (validação de runtime da v0.0.446): dispara o POST /radar/sincronizar REAL
+// TEMPORÁRIO (validação de runtime): dispara o POST /radar/sincronizar REAL
 // (mesmo código que o botão "Forçar varredura" da /legislacao executa), remove os registros
 // de diagnóstico da sonda antiga e devolve a resposta da varredura. Chamar duas vezes para
 // provar o dedupe. REMOVER após a validação.
 routerAdd('GET', '/backend/v1/radar/diag-senado', (e) => {
-  // 1. Cleanup dos registros de diagnóstico da sonda (SONDA LC239 diag)
+  // 1. Cleanup dos registros de diagnóstico da sonda (Sonda LC239 diag) — apaga TUDO que
+  // corresponde, em lotes de 100, até a coleção não ter mais nenhum registro de teste.
   let removidas = 0
   try {
-    const sonda = $app.findRecordsByFilter(
-      'notificacoes_tributarias',
-      'titulo = "SONDA LC239 diag" || fonte = "Sonda LC239 diag"',
-      '-created',
-      100,
-    )
-    for (let iS = 0; iS < sonda.length; iS++) {
+    for (let rodada = 0; rodada < 50; rodada++) {
+      let sonda = []
       try {
-        $app.delete(sonda[iS])
-        removidas++
-      } catch (_) {}
+        sonda = $app.findRecordsByFilter(
+          'notificacoes_tributarias',
+          'titulo ~ "SONDA LC239 diag" || fonte = "Sonda LC239 diag" || titulo ~ "Sonda LC239 diag"',
+          '-created',
+          100,
+        )
+      } catch (_) {
+        break
+      }
+      if (!sonda || sonda.length === 0) break
+      for (let iS = 0; iS < sonda.length; iS++) {
+        try {
+          $app.delete(sonda[iS])
+          removidas++
+        } catch (_) {}
+      }
     }
   } catch (_) {}
 
