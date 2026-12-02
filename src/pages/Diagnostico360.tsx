@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useDadosEmpresa } from '@/context/DadosEmpresaContext'
 import { useAuth } from '@/context/AuthContext'
 import { useClienteAtivo } from '@/context/ClienteAtivoContext'
+import { Button } from '@/components/ui/button'
 import { SeletorClienteAtivo } from '@/components/clientes/SeletorClienteAtivo'
 import TrilhaDiagnosticoNav from '@/components/diagnosticos/TrilhaDiagnosticoNav'
 import SecaoDuplaAcaoFinal from '@/components/common/SecaoDuplaAcaoFinal'
@@ -209,8 +210,9 @@ export function normalizarAvaliacoesRetrocompativeis(
 
 export default function Diagnostico360() {
   const navigate = useNavigate()
-  const { temDadosSalvos, dadosEmpresa } = useDadosEmpresa()
+  const { temDadosSalvos, dadosEmpresa, empresaVinculadaId } = useDadosEmpresa()
   const { isAuthenticated, isLoading: authLoading } = useAuth()
+  const { clienteAtivo, selecionarClienteAtivo } = useClienteAtivo()
   const { etapa01Preenchida } = useProgressoTrilha()
 
   // Gate de Dados da Empresa
@@ -221,6 +223,21 @@ export default function Diagnostico360() {
       })
     }
   }, [authLoading, temDadosSalvos, navigate])
+
+  // Botão "Gerar plano de ação": define a empresa do diagnóstico como Cliente
+  // Ativo (o Checklist usa o mesmo mecanismo do ClienteAtivoContext, com
+  // revalidação anti-órfão) e navega para o Checklist de Adequação. O id da
+  // empresa vem do vínculo atual: cliente ativo (empresa_id ou id de
+  // clientes_empresas) ou, na falta dele, o registro vinculado à sessão.
+  const gerarPlanoDeAcao = () => {
+    const idEmpresa =
+      clienteAtivo?.empresa_id ||
+      (clienteAtivo?.origem_fonte === 'clientes_empresas' ? clienteAtivo.id : null) ||
+      empresaVinculadaId
+
+    if (idEmpresa) selecionarClienteAtivo(idEmpresa)
+    navigate('/checklist-adequacao')
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 antialiased pt-20 sm:pt-24 pb-20">
@@ -851,6 +868,27 @@ export default function Diagnostico360() {
             </div>
           </div>
         </section>
+
+        {/* FASE 2: GERAR PLANO DE AÇÃO — leva ao Checklist de Adequação com a
+            empresa do diagnóstico já definida como Cliente Ativo */}
+        <div className="p-6 sm:p-8 rounded-2xl bg-[#07132B] border border-[#D4AF37]/40 shadow-md flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="space-y-1 text-center sm:text-left">
+            <h4 className="font-heading font-bold text-base sm:text-lg text-[#D4AF37]">
+              Plano de ação da Reforma Tributária
+            </h4>
+            <p className="text-xs sm:text-sm text-slate-300">
+              Feche o diagnóstico gerando o Checklist de Adequação da empresa: 9 blocos de ações com
+              prazos, responsáveis e acompanhamento de progresso (Dez/2026 a Dez/2027).
+            </p>
+          </div>
+          <Button
+            type="button"
+            onClick={gerarPlanoDeAcao}
+            className="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3 rounded-xl font-heading font-bold text-xs sm:text-sm text-[#07132B] bg-[#D4AF37] hover:bg-[#c49f2e] shadow-md transition-all duration-200 hover:-translate-y-0.5 whitespace-nowrap shrink-0"
+          >
+            Gerar plano de ação
+          </Button>
+        </div>
 
         {/* OPÇÕES FINAIS: PROPOSTA PERSONALIZADA & AGENDE COM ESPECIALISTA */}
         <SecaoDuplaAcaoFinal

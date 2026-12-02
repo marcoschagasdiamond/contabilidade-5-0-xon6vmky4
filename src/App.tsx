@@ -61,6 +61,7 @@ import DashboardSimulacoes from './pages/DashboardSimulacoes'
 import MeusRelatorios from './pages/MeusRelatorios'
 import DadosEmpresa from './pages/DadosEmpresa'
 import Onboarding from './pages/Onboarding'
+import ChecklistAdequacao from './pages/ChecklistAdequacao'
 import Planos from './pages/Planos'
 import Agendamento from './pages/Agendamento'
 import Manual from './pages/Manual'
@@ -328,6 +329,15 @@ const App = () => (
                   }
                 />
                 <Route path="/planos" element={<Planos />} />
+                {/* Checklist de Adequação à Reforma Tributária (card no hub /reforma-tributaria) */}
+                <Route
+                  path="/checklist-adequacao"
+                  element={
+                    <RotaAutenticada>
+                      <ChecklistAdequacao />
+                    </RotaAutenticada>
+                  }
+                />
                 <Route path="/reforma-tributaria/visao-geral" element={<SubpageVisaoGeral />} />
                 <Route path="/reforma-tributaria/calendario" element={<SubpageCalendario />} />
                 <Route path="/reforma-tributaria/dicionario" element={<SubpageDicionario />} />

@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useMemo } from 'react'
+import React, { useCallback, useEffect, useState, useMemo } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useClienteAtivo } from '@/context/ClienteAtivoContext'
 import { ModalCliente } from '@/components/clientes/ModalCliente'
@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input'
 import { ModalGrupoEconomico } from '@/components/carteira/ModalGrupoEconomico'
 import { ModalSuporteCliente } from '@/components/carteira/ModalSuporteCliente'
 import type { Cliente } from '@/types/cliente'
+import { progressoPorEmpresas } from '@/services/checklistAdequacao'
 
 /**
  * Página "Carteira" — LISTA ÚNICA de clientes (unificação de "Carteira de Clientes" + "Meus Clientes").
@@ -156,6 +157,30 @@ export default function Carteira() {
     })
   }, [clientes, buscaDebounced, filtroRegime, filtroEstagio, tipoTecnico])
 
+  // % de progresso do Checklist de Adequação por cliente (id → {total, concluidos}).
+  // Memo sobre os clientes carregados; quando a lista cresce ("Carregar mais"),
+  // busca apenas os ids que ainda não têm entrada no mapa. Sem itens ⇒ o card
+  // exibe "—" (não 0%). As regras de acesso já vêm aplicadas server-side via
+  // useCarteiraPaginada — aqui NÃO se refiltra por usuário.
+  const [progressoChecklist, setProgressoChecklist] = useState<
+    Record<string, { total: number; concluidos: number }>
+  >({})
+
+  useEffect(() => {
+    if (carregando) return
+    const faltentes = clientesFiltrados
+      .map((c) => c.empresa_id || c.id)
+      .filter((id): id is string => !!id && !(id in progressoChecklist))
+    if (faltentes.length === 0) return
+    let cancelado = false
+    void progressoPorEmpresas(faltentes).then((mapa) => {
+      if (!cancelado) setProgressoChecklist((atual) => ({ ...atual, ...mapa }))
+    })
+    return () => {
+      cancelado = true
+    }
+  }, [clientesFiltrados, progressoChecklist, carregando])
+
   const handleNovoCliente = () => {
     setClienteEditando(null)
     setModalAberto(true)
@@ -239,6 +264,31 @@ export default function Carteira() {
           <div className="flex items-center justify-between">
             <span className="text-slate-500">Segmento:</span>
             <span className="font-semibold text-slate-800">{cliente.segmento}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-slate-500">Checklist Reforma:</span>
+            {(() => {
+              const idEmpresa = cliente.empresa_id || cliente.id
+              const prog = progressoChecklist[idEmpresa]
+              // Sem itens instanciais ainda ⇒ "—" (não 0%)
+              const pct =
+                prog && prog.total > 0 ? Math.round((prog.concluidos / prog.total) * 100) : null
+              return (
+                <span
+                  className={`font-semibold ${
+                    pct === null
+                      ? 'text-slate-400'
+                      : pct >= 100
+                        ? 'text-emerald-700'
+                        : pct >= 50
+                          ? 'text-amber-700'
+                          : 'text-slate-800'
+                  }`}
+                >
+                  {pct === null ? '—' : `${pct}%`}
+                </span>
+              )
+            })()}
           </div>
           {cliente.email && (
             <div className="flex items-center justify-between text-slate-600 truncate">
