@@ -756,10 +756,36 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
     // SRU do lexml.gov.br foi aposentado para consultas de máquina (challenge anti-robô do
     // Senado). Lista normas LC/LEI do ano corrente e filtra as pertinentes à Reforma Tributária.
     try {
-      const pertinenteNormaTexto = (texto) => {
+      // Alvos prioritários (sigla+número+ano): normas de interesse direto da Reforma cujas
+      // ementas oficiais NÃO citam as palavras-chave abaixo (ex.: LC 239/2026, cuja ementa
+      // oficial não menciona REIDI/CBS/Lucro Presumido). A lista garante a detecção
+      // independente do texto da ementa.
+      const alvosPrioritariosSenado = [
+        { siglas: ['LC', 'LCP'], numero: '239', ano: '2026' },
+        { siglas: ['RES', 'RCGSN', 'RESGSN', 'RCSN', 'RC', 'CGSN'], numero: '196', ano: '2026' },
+      ]
+      // A API de Normas do Senado registra Lei Complementar com a sigla "LCP" (não "LC") —
+      // comparar com "LC" puro nunca casa. Normaliza para o denominador comum.
+      const normalizarSiglaNorma = (siglaBruta) => {
+        const s = String(siglaBruta || '')
+          .toUpperCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^A-Z]/g, '')
+        return s === 'LCP' ? 'LC' : s
+      }
+      const casaComAlvoPrioritario = (siglaN, numeroN, anoN) =>
+        alvosPrioritariosSenado.some(
+          (a) =>
+            a.numero === String(numeroN || '') &&
+            a.ano === String(anoN || '') &&
+            a.siglas.indexOf(siglaN) !== -1,
+        )
+      const pertinenteNormaTexto = (texto, siglaN, numeroN, anoN) => {
         const t = String(texto || '').toUpperCase()
         // Normaliza acentos para tolerar variações das ementas do Senado
         const n = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        if (casaComAlvoPrioritario(siglaN, numeroN, anoN)) return true
         return (
           t.includes('IBS') ||
           t.includes('CBS') ||
@@ -774,10 +800,7 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
           n.includes('REGIME DE COMPETENCIA') ||
           n.includes('REGIME DE CAIXA') ||
           n.includes('CGSN') ||
-          n.includes('LUCRO PRESUMIDO') ||
-          // LC 239/2026 (Lucro Presumido / teto do REIDI)
-          t.includes('LC 239') ||
-          /N[ºO°]?\s*239\b/.test(t)
+          n.includes('LUCRO PRESUMIDO')
         )
       }
       // Envelope JSON tolerante às variações da API do Senado: a lista de legislação responde
@@ -828,76 +851,97 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
         }
         return saida
       }
-      const tiposNormaSenado = ['LC', 'LEI', 'RES']
+      const tiposNormaSenado = ['LC', 'LCP', 'LEI', 'RES']
       const registrosNormas = []
-      // A listagem de normas do Senado filtra por sigla do subtipo (param "sigla"); o param
-      // "tipo" é mantido como variação de compatibilidade — tenta "sigla" primeiro e só usa
-      // "tipo" se a listagem vier vazia.
-      for (let tIdx = 0; tIdx < tiposNormaSenado.length; tIdx++) {
-        const urlsVariaveis = [
-          'https://legis.senado.leg.br/dadosabertos/legislacao/lista?sigla=' +
-            tiposNormaSenado[tIdx] +
-            '&ano=2026&formato=json',
-          'https://legis.senado.leg.br/dadosabertos/legislacao/lista?tipo=' +
-            tiposNormaSenado[tIdx] +
-            '&ano=2026&formato=json',
-        ]
-        for (let vIdx = 0; vIdx < urlsVariaveis.length; vIdx++) {
-          const antesTipo = registrosNormas.length
-          try {
-            // Listagem pesada da API de Normas do Senado: timeout alto (45s) e 4 tentativas,
-            // pois a listagem completa por sigla+ano costuma estourar timeouts curtos.
-            const resNormas = consultarComRetry(urlsVariaveis[vIdx], 45, 4)
-            const dataNormas = JSON.parse(String(resNormas.raw || '{}'))
-            const arrNormas = extrairNormasSenado(dataNormas)
-            for (let nIdx = 0; nIdx < arrNormas.length; nIdx++) {
-              const itemN = arrNormas[nIdx]
-              if (!itemN || typeof itemN !== 'object') continue
-              if (
-                !registrosNormas.some((x) => x.sigla === itemN.sigla && x.numero === itemN.numero)
-              ) {
-                registrosNormas.push(itemN)
-              }
+      // ATENÇÃO: a listagem de normas do Senado NÃO filtra pelo param "sigla" (sigla=RES&ano=2026
+      // devolve TODA a legislação de 2026, incluindo ADIs e DLGs). Para não repetir 4 varreduras
+      // gigantes do mesmo conteúdo, fazemos UMA listagem do ano — ela já traz LC/LCP/LEI/RES
+      // juntas — e só tentamos as variações de param se a listagem vier vazia.
+      const urlsListaNormas = [
+        'https://legis.senado.leg.br/dadosabertos/legislacao/lista?sigla=LC&ano=2026&formato=json',
+        'https://legis.senado.leg.br/dadosabertos/legislacao/lista?tipo=LC&ano=2026&formato=json',
+        'https://legis.senado.leg.br/dadosabertos/legislacao/lista?ano=2026&formato=json',
+      ]
+      for (let vIdx = 0; vIdx < urlsListaNormas.length; vIdx++) {
+        const antesLista = registrosNormas.length
+        try {
+          // Listagem pesada da API de Normas do Senado: timeout alto (45s) e 4 tentativas,
+          // pois a listagem completa do ano costuma estourar timeouts curtos.
+          const resNormas = consultarComRetry(urlsListaNormas[vIdx], 45, 4)
+          const dataNormas = JSON.parse(String(resNormas.raw || '{}'))
+          const arrNormas = extrairNormasSenado(dataNormas)
+          for (let nIdx = 0; nIdx < arrNormas.length; nIdx++) {
+            const itemN = arrNormas[nIdx]
+            if (!itemN || typeof itemN !== 'object') continue
+            if (
+              itemN.sigla &&
+              !registrosNormas.some((x) => x.sigla === itemN.sigla && x.numero === itemN.numero)
+            ) {
+              registrosNormas.push(itemN)
             }
-          } catch (errNormasTipo) {
-            console.log(
-              '[Radar Tributário] Aviso: consulta de normas ' +
-                tiposNormaSenado[tIdx] +
-                ' do Senado falhou (' +
-                (vIdx === 0 ? 'param sigla' : 'param tipo') +
-                '):',
-              errNormasTipo,
-            )
           }
-          if (registrosNormas.length > antesTipo) break
+        } catch (errNormasTipo) {
+          console.log(
+            '[Radar Tributário] Aviso: listagem de normas do Senado falhou (' +
+              urlsListaNormas[vIdx] +
+              '):',
+            errNormasTipo,
+          )
         }
+        if (registrosNormas.length > antesLista) break
       }
 
-      // Fallback: se a listagem por tipo+ano não trouxe a LC 239/2026 (variação do endpoint),
-      // consulta a norma diretamente por sigla+numero+ano.
-      if (!registrosNormas.some((n) => n.sigla === 'LC' && n.numero === '239')) {
-        try {
-          const res239 = consultarComRetry(
-            'https://legis.senado.leg.br/dadosabertos/legislacao/lista?sigla=LC&numero=239&ano=2026&formato=json',
-            45,
-            4,
-          )
-          const arr239 = extrairNormasSenado(JSON.parse(String(res239.raw || '{}')))
-          for (let fIdx = 0; fIdx < arr239.length; fIdx++) {
-            const n239 = arr239[fIdx]
-            if (
-              n239 &&
-              n239.numero &&
-              !registrosNormas.some((x) => x.sigla === n239.sigla && x.numero === n239.numero)
-            ) {
-              registrosNormas.push(n239)
+      // Fallback: se a listagem anual não trouxe os alvos prioritários (a listagem sem filtro
+      // efetivo por sigla pode não incluir todos os subtipos), consulta cada alvo diretamente.
+      // Aqui o param "numero" — esse sim — filtra de verdade, então a resposta é pequena.
+      for (let aIdx = 0; aIdx < alvosPrioritariosSenado.length; aIdx++) {
+        const alvoA = alvosPrioritariosSenado[aIdx]
+        const jaTemAlvo = registrosNormas.some((n) =>
+          casaComAlvoPrioritario(normalizarSiglaNorma(n.sigla), n.numero, n.ano),
+        )
+        if (jaTemAlvo) continue
+        for (let sIdx = 0; sIdx < alvoA.siglas.length; sIdx++) {
+          let adicionouAlvo = false
+          try {
+            const resAlvo = consultarComRetry(
+              'https://legis.senado.leg.br/dadosabertos/legislacao/lista?sigla=' +
+                alvoA.siglas[sIdx] +
+                '&numero=' +
+                alvoA.numero +
+                '&ano=' +
+                alvoA.ano +
+                '&formato=json',
+              30,
+              3,
+            )
+            const arrAlvo = extrairNormasSenado(JSON.parse(String(resAlvo.raw || '{}')))
+            for (let fIdx = 0; fIdx < arrAlvo.length; fIdx++) {
+              const nAlvo = arrAlvo[fIdx]
+              if (!nAlvo || !nAlvo.numero) continue
+              // Só aceita o registro se a sigla normalizada for de fato o alvo (a consulta
+              // por numero+ano pode devolver outros tipos com o mesmo número, ex.: DLG 239)
+              if (alvoA.siglas.indexOf(normalizarSiglaNorma(nAlvo.sigla)) === -1) continue
+              if (String(nAlvo.numero) !== alvoA.numero || String(nAlvo.ano) !== alvoA.ano) continue
+              if (
+                !registrosNormas.some((x) => x.sigla === nAlvo.sigla && x.numero === nAlvo.numero)
+              ) {
+                registrosNormas.push(nAlvo)
+                adicionouAlvo = true
+              }
             }
+          } catch (errAlvo) {
+            console.log(
+              '[Radar Tributário] Fallback de consulta direta ao alvo ' +
+                alvoA.numero +
+                '/' +
+                alvoA.ano +
+                ' (sigla ' +
+                alvoA.siglas[sIdx] +
+                ') falhou:',
+              errAlvo,
+            )
           }
-        } catch (err239) {
-          console.log(
-            '[Radar Tributário] Fallback de consulta direta à LC 239/2026 falhou:',
-            err239,
-          )
+          if (adicionouAlvo) break
         }
       }
 
@@ -911,9 +955,12 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
       for (let lIdx = 0; lIdx < registrosNormas.length; lIdx++) {
         const normaL = registrosNormas[lIdx]
         if (!normaL.numero) continue
-        const tituloDoc = normaL.sigla + ' nº ' + normaL.numero + '/' + normaL.ano
+        // Título da notificação usa a sigla NORMALIZADA (LC em vez de LCP), que é como o
+        // usuário conhece a norma e como os contadores de diagnóstico filtram.
+        const siglaNormL = normalizarSiglaNorma(normaL.sigla)
+        const tituloDoc = siglaNormL + ' nº ' + normaL.numero + '/' + normaL.ano
         const textoPertinencia = normaL.sigla + ' ' + normaL.numero + ' ' + normaL.ementa
-        if (!pertinenteNormaTexto(textoPertinencia)) continue
+        if (!pertinenteNormaTexto(textoPertinencia, siglaNormL, normaL.numero, normaL.ano)) continue
         // Filtro de ano: apenas normas novas (2026 em diante)
         const anoDoc = parseInt(normaL.ano, 10)
         if (!anoDoc || anoDoc < 2026) continue
@@ -1414,7 +1461,7 @@ routerAdd('GET', '/backend/v1/radar/diag-senado', (e) => {
   try {
     contagem239 = $app.countRecords(
       'notificacoes_tributarias',
-      'titulo ~ "LC 239" && fonte = "API de Normas do Senado"',
+      'titulo ~ "239" && fonte = "API de Normas do Senado"',
     )
   } catch (_) {}
   let contagemCgsn = 0
@@ -1444,7 +1491,7 @@ routerAdd('GET', '/backend/v1/radar/diag-senado', (e) => {
   try {
     contagem239Depois = $app.countRecords(
       'notificacoes_tributarias',
-      'titulo ~ "LC 239" && fonte = "API de Normas do Senado"',
+      'titulo ~ "239" && fonte = "API de Normas do Senado"',
     )
   } catch (_) {}
   let contagemCgsnDepois = 0
