@@ -624,10 +624,103 @@ const radarSincronizarHandler = (e) => {
     const fontesConsultadas = []
     const fontesFalhadas = []
     const fontesSemRegistros = []
+    // Quarto estado: fontes DESATIVADAS pelo painel de configuração (radar_fontes.ativa=false)
+    // — PULADAS sem contar como falha nem como "sem registros".
+    const fontesDesativadas = []
     // Alvos prioritários que a busca direta NÃO localizou no acervo do Senado (ex.: Resoluções
     // do CGSN, que o endpoint de normas federais não cataloga) — reportados na resposta para
     // transparência, sem caracterizar falha de fonte.
     const alvosNaoLocalizados = []
+
+    // CONFIG EM BANCO (painel de Fontes de consulta): radar_fontes (ativa/ordem) e radar_alvos
+    // (sigla/rotulo/numero/ano/ativo/fonte), editáveis SOMENTE pelo master na /legislacao.
+    // FALLBACK OBRIGATÓRIO: coleção vazia/ausente/quebrada ⇒ defaults fixos do código — a
+    // varredura NUNCA quebra por config ausente. Leitura server-side via findRecordsByFilter
+    // não passa pelas regras de API (que restringem ao master), então o cron e o sync manual
+    // leem igual.
+    let radarFontesAtivas = []
+    let radarFontesDesativadasCfg = []
+    try {
+      const recsFontesCfg = $app.findRecordsByFilter('radar_fontes', '', 'ordem', 100)
+      const nomesAtivosCfg = []
+      const nomesDesatCfg = []
+      for (let fCfgIdx = 0; fCfgIdx < recsFontesCfg.length; fCfgIdx++) {
+        const nomeCfg = String(recsFontesCfg[fCfgIdx].getString('nome') || '').trim()
+        if (!nomeCfg) continue
+        if (recsFontesCfg[fCfgIdx].getBool('ativa')) {
+          nomesAtivosCfg.push(nomeCfg)
+        } else {
+          nomesDesatCfg.push(nomeCfg)
+        }
+      }
+      if (nomesAtivosCfg.length > 0 || nomesDesatCfg.length > 0) {
+        radarFontesAtivas = nomesAtivosCfg
+        radarFontesDesativadasCfg = nomesDesatCfg
+      }
+    } catch (errCfgFontes) {
+      console.log(
+        '[Radar Tributário] radar_fontes indisponível/ausente — usando defaults fixos do código:',
+        errCfgFontes,
+      )
+    }
+    const fonteEstaAtiva = (nomeFonte) =>
+      radarFontesAtivas.length === 0 && radarFontesDesativadasCfg.length === 0
+        ? true
+        : radarFontesAtivas.indexOf(nomeFonte) !== -1
+    if (radarFontesDesativadasCfg.length > 0) {
+      for (let fdIdx = 0; fdIdx < radarFontesDesativadasCfg.length; fdIdx++) {
+        fontesDesativadas.push(radarFontesDesativadasCfg[fdIdx])
+      }
+      console.log(
+        '[Radar Tributário] Fontes desativadas no painel (serão PULADAS):',
+        radarFontesDesativadasCfg.join(', '),
+      )
+    }
+
+    let alvosPrioritariosSenado = [
+      { siglas: ['LC', 'LCP'], rotulo: 'LC', numero: '239', ano: '2026' },
+    ]
+    try {
+      const recsAlvosCfg = $app.findRecordsByFilter('radar_alvos', 'ativo = true', 'created', 100)
+      const alvosCfg = []
+      for (let aCfgIdx = 0; aCfgIdx < recsAlvosCfg.length; aCfgIdx++) {
+        const recAlvo = recsAlvosCfg[aCfgIdx]
+        const siglaCfg = String(recAlvo.getString('sigla') || '').trim()
+        const numeroCfg = String(recAlvo.getString('numero') || '').trim()
+        const anoCfg = String(recAlvo.getString('ano') || '').trim()
+        if (!siglaCfg || !numeroCfg || !anoCfg) continue
+        // siglas aceitas pelo casamento: a sigla cadastrada + normalizações conhecidas
+        // (LCP→LC); o rótulo é o que o usuário reconhece no título da notificação.
+        const siglasCfg = [siglaCfg.toUpperCase()]
+        if (siglaCfg.toUpperCase() === 'LC') siglasCfg.push('LCP')
+        if (siglaCfg.toUpperCase() === 'LCP') siglasCfg.push('LC')
+        const rotuloCfg = String(recAlvo.getString('rotulo') || siglaCfg).trim() || siglaCfg
+        alvosCfg.push({
+          siglas: siglasCfg,
+          rotulo: rotuloCfg,
+          numero: numeroCfg,
+          ano: anoCfg,
+        })
+      }
+      if (alvosCfg.length > 0) {
+        alvosPrioritariosSenado = alvosCfg
+        console.log(
+          '[Radar Tributário] Alvos prioritários carregados de radar_alvos (' +
+            alvosCfg.length +
+            '): ' +
+            alvosCfg.map((a) => a.rotulo + ' ' + a.numero + '/' + a.ano).join(', '),
+        )
+      } else {
+        console.log(
+          '[Radar Tributário] radar_alvos vazio/sem alvos ativos — usando defaults fixos do código (LC/LCP 239/2026).',
+        )
+      }
+    } catch (errCfgAlvos) {
+      console.log(
+        '[Radar Tributário] radar_alvos indisponível/ausente — usando defaults fixos do código:',
+        errCfgAlvos,
+      )
+    }
 
     // Consulta HTTP com retry simples (3 tentativas) para tolerar falhas de rede transitórias
     const consultarComRetry = (url, timeoutSeg, tentativas, acceptHeader) => {
@@ -667,652 +760,674 @@ const radarSincronizarHandler = (e) => {
     // FONTE: API de Normas Federais do Senado (legis.senado.leg.br/dadosabertos) — o webservice
     // SRU do lexml.gov.br foi aposentado para consultas de máquina (challenge anti-robô do
     // Senado). Lista normas LC/LEI do ano corrente e filtra as pertinentes à Reforma Tributária.
-    try {
-      // Alvos prioritários (sigla+número+ano): normas de interesse direto da Reforma cujas
-      // ementas oficiais NÃO citam as palavras-chave abaixo (ex.: LC 239/2026, cuja ementa
-      // oficial fala em "estabilidade macroeconômica" e não menciona REIDI/CBS/Lucro
-      // Presumido). A lista garante a detecção independente do texto da ementa.
-      //
-      // RES CGSN 196/2026 NÃO É alvo da fonte Senado: a busca numero=196&ano=2026 no acervo
-      // devolve apenas um Decreto Legislativo de radiodifusão comunitária — a Resolução do
-      // CGSN não é catalogada por esse endpoint. Ela permanece como CONTEÚDO CURADO no site
-      // (alerta no topo e entrada do FAQ da /legislacao, em src/data/ e na página).
-      const alvosPrioritariosSenado = [
-        { siglas: ['LC', 'LCP'], rotulo: 'LC', numero: '239', ano: '2026' },
-      ]
-      // A API de Normas do Senado registra Lei Complementar com a sigla "LCP" (não "LC") —
-      // comparar com "LC" puro nunca casa. Normaliza para o denominador comum.
-      const normalizarSiglaNorma = (siglaBruta) => {
-        const s = String(siglaBruta || '')
-          .toUpperCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[^A-Z]/g, '')
-        // "LCP" → "LC" (como o usuário conhece a Lei Complementar); variantes de sigla da
-        // resolução do CGSN coladas → "RES CGSN" (rótulo oficial usado no site/FAQ).
-        if (s === 'LCP') return 'LC'
-        if (s === 'RESCGSN' || s === 'RESGSN' || s === 'RCSN') return 'RES CGSN'
-        return s
-      }
-      const casaComAlvoPrioritario = (siglaN, numeroN, anoN) =>
-        alvosPrioritariosSenado.some(
-          (a) =>
-            a.numero === String(numeroN || '') &&
-            a.ano === String(anoN || '') &&
-            a.siglas.indexOf(siglaN) !== -1,
-        )
-      const pertinenteNormaTexto = (texto, siglaN, numeroN, anoN) => {
-        const t = String(texto || '').toUpperCase()
-        // Normaliza acentos para tolerar variações das ementas do Senado
-        const n = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        if (casaComAlvoPrioritario(siglaN, numeroN, anoN)) return true
-        return (
-          t.includes('IBS') ||
-          t.includes('CBS') ||
-          n.includes('REFORMA TRIBUTARIA') ||
-          t.includes('LC 214') ||
-          // Ementas citam "Lei Complementar nº 214, de 2025" por extenso
-          /N[ºO°]?\s*214\b/.test(t) ||
-          t.includes('BENS E SERVIÇOS') ||
-          t.includes('REIDI') ||
-          // Simples Nacional / regimes de competência e caixa (Resolução CGSN 196/2026)
-          n.includes('SIMPLES NACIONAL') ||
-          n.includes('REGIME DE COMPETENCIA') ||
-          n.includes('REGIME DE CAIXA') ||
-          n.includes('CGSN') ||
-          n.includes('LUCRO PRESUMIDO')
-        )
-      }
-      // Envelope JSON tolerante às variações da API do Senado: a lista de legislação responde
-      // {"ListaDocumento":{"Metadados":{...},"Documentos":{"Documento":[...]}}} (cada Documento
-      // contém um objeto Norma); a pesquisa de matérias usa ListaMaterias/Materia.
-      // O webservice .NET do Senado converte XML em JSON e costuma EMBRULHAR valores
-      // escalares em objetos (ex.: Sigla: {_text: "LCP"}); String(v) viraria
-      // "[object Object]" e o casamento de sigla falharia em silêncio. Helper tolerante.
-      const comoTexto = (v) => {
-        if (v === null || v === undefined) return ''
-        if (typeof v === 'string') return v
-        if (typeof v === 'number' || typeof v === 'boolean') return String(v)
-        if (typeof v === 'object') {
-          const variantes = ['_text', '#text', 'Texto', 'texto', 'Value', 'value', '_value']
-          for (let vIdx = 0; vIdx < variantes.length; vIdx++) {
-            const candidato = v[variantes[vIdx]]
-            if (typeof candidato === 'string') return candidato
-            if (typeof candidato === 'number' || typeof candidato === 'boolean')
-              return String(candidato)
-            if (candidato && typeof candidato === 'object') {
-              const interno = comoTexto(candidato)
-              if (interno) return interno
-            }
-          }
-          return ''
+    // PULADA sem falha quando desativada no painel (radar_fontes.ativa=false).
+    if (!fonteEstaAtiva('API de Normas do Senado')) {
+      console.log(
+        '[Radar Tributário] Fonte "API de Normas do Senado" DESATIVADA no painel — pulada sem falha.',
+      )
+    } else
+      try {
+        // Alvos prioritários vêm de radar_alvos (lido no topo do handler, com fallback para os
+        // defaults fixos abaixo quando a coleção está vazia/ausente). RES CGSN 196/2026 NÃO É
+        // alvo da fonte Senado: não é catalogada por esse endpoint — permanece como CONTEÚDO
+        // CURADO no site (alerta no topo e entrada do FAQ da /legislacao).
+        // A API de Normas do Senado registra Lei Complementar com a sigla "LCP" (não "LC") —
+        // comparar com "LC" puro nunca casa. Normaliza para o denominador comum.
+        const normalizarSiglaNorma = (siglaBruta) => {
+          const s = String(siglaBruta || '')
+            .toUpperCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^A-Z]/g, '')
+          // "LCP" → "LC" (como o usuário conhece a Lei Complementar); variantes de sigla da
+          // resolução do CGSN coladas → "RES CGSN" (rótulo oficial usado no site/FAQ).
+          if (s === 'LCP') return 'LC'
+          if (s === 'RESCGSN' || s === 'RESGSN' || s === 'RCSN') return 'RES CGSN'
+          return s
         }
-        return ''
-      }
-      const extrairNormasSenado = (dataNormas) => {
-        // O webservice do Senado responde com chaves em casing misto (o XSD ListaDocumentov3
-        // declara <documentos>/<documento> minúsculos, enquanto a instância JSON observada em
-        // runtime usa "Documentos"/"Documento") — as buscas abaixo são CASE-INSENSITIVE.
-        const chaveTolerante = (obj, nome) => {
-          if (!obj || typeof obj !== 'object') return undefined
-          if (obj[nome] !== undefined) return obj[nome]
-          const alvo = nome.toLowerCase()
-          const chaves = Object.keys(obj)
-          for (let cIdx = 0; cIdx < chaves.length; cIdx++) {
-            if (chaves[cIdx].toLowerCase() === alvo) return obj[chaves[cIdx]]
-          }
-          return undefined
+        const casaComAlvoPrioritario = (siglaN, numeroN, anoN) =>
+          alvosPrioritariosSenado.some(
+            (a) =>
+              a.numero === String(numeroN || '') &&
+              a.ano === String(anoN || '') &&
+              a.siglas.indexOf(siglaN) !== -1,
+          )
+        const pertinenteNormaTexto = (texto, siglaN, numeroN, anoN) => {
+          const t = String(texto || '').toUpperCase()
+          // Normaliza acentos para tolerar variações das ementas do Senado
+          const n = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          if (casaComAlvoPrioritario(siglaN, numeroN, anoN)) return true
+          return (
+            t.includes('IBS') ||
+            t.includes('CBS') ||
+            n.includes('REFORMA TRIBUTARIA') ||
+            t.includes('LC 214') ||
+            // Ementas citam "Lei Complementar nº 214, de 2025" por extenso
+            /N[ºO°]?\s*214\b/.test(t) ||
+            t.includes('BENS E SERVIÇOS') ||
+            t.includes('REIDI') ||
+            // Simples Nacional / regimes de competência e caixa (Resolução CGSN 196/2026)
+            n.includes('SIMPLES NACIONAL') ||
+            n.includes('REGIME DE COMPETENCIA') ||
+            n.includes('REGIME DE CAIXA') ||
+            n.includes('CGSN') ||
+            n.includes('LUCRO PRESUMIDO')
+          )
         }
-        const colecaoComoLista = (colecao) => {
-          if (colecao === null || colecao === undefined) return []
-          const docInterno = chaveTolerante(colecao, 'Documento')
-          if (docInterno !== undefined) return Array.isArray(docInterno) ? docInterno : [docInterno]
-          if (Array.isArray(colecao)) return colecao
-          return [colecao]
-        }
-        const envelope = chaveTolerante(dataNormas, 'ListaDocumento') || dataNormas || {}
-        const raizNormas =
-          chaveTolerante(envelope, 'Documentos') ||
-          chaveTolerante(chaveTolerante(envelope, 'Metadados') || {}, 'Normas') ||
-          chaveTolerante(envelope, 'ListaMaterias') ||
-          chaveTolerante(chaveTolerante(envelope, 'Metadados') || {}, 'ListaMaterias') ||
-          chaveTolerante(envelope, 'Normas') ||
-          chaveTolerante(envelope, 'Norma') ||
-          {}
-        const listaDiretaNormas =
-          chaveTolerante(raizNormas, 'Documento') ||
-          chaveTolerante(raizNormas, 'Normas') ||
-          chaveTolerante(raizNormas, 'Norma') ||
-          chaveTolerante(raizNormas, 'Materia')
-        const arrBruta = colecaoComoLista(
-          listaDiretaNormas !== undefined ? listaDiretaNormas : raizNormas,
-        )
-        const saida = []
-        for (let nIdx = 0; nIdx < arrBruta.length; nIdx++) {
-          const itemN = arrBruta[nIdx]
-          const fN = itemN && (itemN.Norma || itemN.Materia) ? itemN.Norma || itemN.Materia : itemN
-          if (!fN || typeof fN !== 'object') continue
-          // O acervo de normas aninha a identificação (sigla/número/ano) em
-          // IdentificacaoNorma/IdentificacaoMateria e a ementa pode vir como EmentaNorma.
-          // Em itens aninhados (Documento > Norma), o ano às vezes fica no envelope pai
-          // (o Documento), não no Norma — guardar a cadeia de envelopes para os fallbacks.
-          const cadeiaItens = []
-          let paiIter = itemN
-          while (paiIter && typeof paiIter === 'object' && cadeiaItens.length < 3) {
-            cadeiaItens.push(paiIter)
-            paiIter =
-              paiIter.Norma || paiIter.Materia || paiIter.Documento || paiIter.ItemDocumento || null
-          }
-          const idNorma =
-            chaveTolerante(fN, 'IdentificacaoNorma') ||
-            chaveTolerante(fN, 'IdentificacaoMateria') ||
-            {}
-          const siglaN = comoTexto(
-            chaveTolerante(idNorma, 'Sigla') ||
-              chaveTolerante(fN, 'Sigla') ||
-              chaveTolerante(fN, 'SiglaSubtipoMateria') ||
-              chaveTolerante(fN, 'SiglaTipoNorma') ||
-              chaveTolerante(fN, 'Tipo') ||
-              '',
-          ).trim()
-          const numeroN = comoTexto(
-            chaveTolerante(idNorma, 'Numero') ||
-              chaveTolerante(fN, 'Numero') ||
-              chaveTolerante(fN, 'NumeroMateria') ||
-              chaveTolerante(fN, 'NumeroNorma') ||
-              '',
-          ).trim()
-          // O campo Ano do acervo do Senado varia de nome/embrulho entre endpoints e versões
-          // do XSD (Ano, AnoNorma, AnoMateria, {_text: "..."}): cadeia de candidatos +
-          // fallbacks, porque um ano vazio quebra o casamento do alvo prioritário.
-          const primeiroAnoEmData = (objData, listaCampos) => {
-            for (let dIdx = 0; dIdx < listaCampos.length; dIdx++) {
-              const t = comoTexto(chaveTolerante(objData, listaCampos[dIdx]) || '').trim()
-              const mAno = t.match(/\b(20\d{2})\b/)
-              if (mAno) return mAno[1]
+        // Envelope JSON tolerante às variações da API do Senado: a lista de legislação responde
+        // {"ListaDocumento":{"Metadados":{...},"Documentos":{"Documento":[...]}}} (cada Documento
+        // contém um objeto Norma); a pesquisa de matérias usa ListaMaterias/Materia.
+        // O webservice .NET do Senado converte XML em JSON e costuma EMBRULHAR valores
+        // escalares em objetos (ex.: Sigla: {_text: "LCP"}); String(v) viraria
+        // "[object Object]" e o casamento de sigla falharia em silêncio. Helper tolerante.
+        const comoTexto = (v) => {
+          if (v === null || v === undefined) return ''
+          if (typeof v === 'string') return v
+          if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+          if (typeof v === 'object') {
+            const variantes = ['_text', '#text', 'Texto', 'texto', 'Value', 'value', '_value']
+            for (let vIdx = 0; vIdx < variantes.length; vIdx++) {
+              const candidato = v[variantes[vIdx]]
+              if (typeof candidato === 'string') return candidato
+              if (typeof candidato === 'number' || typeof candidato === 'boolean')
+                return String(candidato)
+              if (candidato && typeof candidato === 'object') {
+                const interno = comoTexto(candidato)
+                if (interno) return interno
+              }
             }
             return ''
           }
-          let anoN = ''
-          const candidatosAno = [
-            chaveTolerante(idNorma, 'Ano'),
-            chaveTolerante(fN, 'Ano'),
-            chaveTolerante(fN, 'AnoMateria'),
-            chaveTolerante(fN, 'AnoNorma'),
-            chaveTolerante(fN, 'AnoDocumento'),
-            chaveTolerante(idNorma, 'AnoNorma'),
-            chaveTolerante(idNorma, 'AnoMateria'),
-          ]
-          for (let aCIdx = 0; aCIdx < candidatosAno.length; aCIdx++) {
-            const tAnoC = comoTexto(candidatosAno[aCIdx]).trim()
-            if (/^\d{4}$/.test(tAnoC)) {
-              anoN = tAnoC
-              break
+          return ''
+        }
+        const extrairNormasSenado = (dataNormas) => {
+          // O webservice do Senado responde com chaves em casing misto (o XSD ListaDocumentov3
+          // declara <documentos>/<documento> minúsculos, enquanto a instância JSON observada em
+          // runtime usa "Documentos"/"Documento") — as buscas abaixo são CASE-INSENSITIVE.
+          const chaveTolerante = (obj, nome) => {
+            if (!obj || typeof obj !== 'object') return undefined
+            if (obj[nome] !== undefined) return obj[nome]
+            const alvo = nome.toLowerCase()
+            const chaves = Object.keys(obj)
+            for (let cIdx = 0; cIdx < chaves.length; cIdx++) {
+              if (chaves[cIdx].toLowerCase() === alvo) return obj[chaves[cIdx]]
             }
+            return undefined
           }
-          if (!anoN) {
-            // Fallback 1: qualquer chave cujo nome contenha "ano" com um ano plausível no valor
-            const buscarAnoEmChaves = (obj) => {
-              if (!obj || typeof obj !== 'object') return ''
-              const chaves = Object.keys(obj)
-              for (let kIdx = 0; kIdx < chaves.length; kIdx++) {
-                if (!/ano/i.test(chaves[kIdx])) continue
-                const tAnoK = comoTexto(obj[chaves[kIdx]]).trim()
-                const mAnoK = tAnoK.match(/\b(20\d{2})\b/)
-                if (mAnoK) return mAnoK[1]
+          const colecaoComoLista = (colecao) => {
+            if (colecao === null || colecao === undefined) return []
+            const docInterno = chaveTolerante(colecao, 'Documento')
+            if (docInterno !== undefined)
+              return Array.isArray(docInterno) ? docInterno : [docInterno]
+            if (Array.isArray(colecao)) return colecao
+            return [colecao]
+          }
+          const envelope = chaveTolerante(dataNormas, 'ListaDocumento') || dataNormas || {}
+          const raizNormas =
+            chaveTolerante(envelope, 'Documentos') ||
+            chaveTolerante(chaveTolerante(envelope, 'Metadados') || {}, 'Normas') ||
+            chaveTolerante(envelope, 'ListaMaterias') ||
+            chaveTolerante(chaveTolerante(envelope, 'Metadados') || {}, 'ListaMaterias') ||
+            chaveTolerante(envelope, 'Normas') ||
+            chaveTolerante(envelope, 'Norma') ||
+            {}
+          const listaDiretaNormas =
+            chaveTolerante(raizNormas, 'Documento') ||
+            chaveTolerante(raizNormas, 'Normas') ||
+            chaveTolerante(raizNormas, 'Norma') ||
+            chaveTolerante(raizNormas, 'Materia')
+          const arrBruta = colecaoComoLista(
+            listaDiretaNormas !== undefined ? listaDiretaNormas : raizNormas,
+          )
+          const saida = []
+          for (let nIdx = 0; nIdx < arrBruta.length; nIdx++) {
+            const itemN = arrBruta[nIdx]
+            const fN =
+              itemN && (itemN.Norma || itemN.Materia) ? itemN.Norma || itemN.Materia : itemN
+            if (!fN || typeof fN !== 'object') continue
+            // O acervo de normas aninha a identificação (sigla/número/ano) em
+            // IdentificacaoNorma/IdentificacaoMateria e a ementa pode vir como EmentaNorma.
+            // Em itens aninhados (Documento > Norma), o ano às vezes fica no envelope pai
+            // (o Documento), não no Norma — guardar a cadeia de envelopes para os fallbacks.
+            const cadeiaItens = []
+            let paiIter = itemN
+            while (paiIter && typeof paiIter === 'object' && cadeiaItens.length < 3) {
+              cadeiaItens.push(paiIter)
+              paiIter =
+                paiIter.Norma ||
+                paiIter.Materia ||
+                paiIter.Documento ||
+                paiIter.ItemDocumento ||
+                null
+            }
+            const idNorma =
+              chaveTolerante(fN, 'IdentificacaoNorma') ||
+              chaveTolerante(fN, 'IdentificacaoMateria') ||
+              {}
+            const siglaN = comoTexto(
+              chaveTolerante(idNorma, 'Sigla') ||
+                chaveTolerante(fN, 'Sigla') ||
+                chaveTolerante(fN, 'SiglaSubtipoMateria') ||
+                chaveTolerante(fN, 'SiglaTipoNorma') ||
+                chaveTolerante(fN, 'Tipo') ||
+                '',
+            ).trim()
+            const numeroN = comoTexto(
+              chaveTolerante(idNorma, 'Numero') ||
+                chaveTolerante(fN, 'Numero') ||
+                chaveTolerante(fN, 'NumeroMateria') ||
+                chaveTolerante(fN, 'NumeroNorma') ||
+                '',
+            ).trim()
+            // O campo Ano do acervo do Senado varia de nome/embrulho entre endpoints e versões
+            // do XSD (Ano, AnoNorma, AnoMateria, {_text: "..."}): cadeia de candidatos +
+            // fallbacks, porque um ano vazio quebra o casamento do alvo prioritário.
+            const primeiroAnoEmData = (objData, listaCampos) => {
+              for (let dIdx = 0; dIdx < listaCampos.length; dIdx++) {
+                const t = comoTexto(chaveTolerante(objData, listaCampos[dIdx]) || '').trim()
+                const mAno = t.match(/\b(20\d{2})\b/)
+                if (mAno) return mAno[1]
               }
               return ''
             }
-            for (let cIIdx = 0; cIIdx < cadeiaItens.length; cIIdx++) {
-              anoN = buscarAnoEmChaves(cadeiaItens[cIIdx]) || buscarAnoEmChaves(idNorma) || ''
-              if (anoN) break
+            let anoN = ''
+            const candidatosAno = [
+              chaveTolerante(idNorma, 'Ano'),
+              chaveTolerante(fN, 'Ano'),
+              chaveTolerante(fN, 'AnoMateria'),
+              chaveTolerante(fN, 'AnoNorma'),
+              chaveTolerante(fN, 'AnoDocumento'),
+              chaveTolerante(idNorma, 'AnoNorma'),
+              chaveTolerante(idNorma, 'AnoMateria'),
+            ]
+            for (let aCIdx = 0; aCIdx < candidatosAno.length; aCIdx++) {
+              const tAnoC = comoTexto(candidatosAno[aCIdx]).trim()
+              if (/^\d{4}$/.test(tAnoC)) {
+                anoN = tAnoC
+                break
+              }
             }
-          }
-          if (!anoN) {
-            // Fallback 2: campos de data (assinatura/publicação) carregam o ano da norma
-            for (let cIIdx = 0; cIIdx < cadeiaItens.length && !anoN; cIIdx++) {
-              anoN = primeiroAnoEmData(cadeiaItens[cIIdx], [
-                'DataAssinatura',
-                'DataPublicacao',
-                'DataNorma',
-                'DataMateria',
-                'Data',
-                'DataApresentacao',
-              ])
+            if (!anoN) {
+              // Fallback 1: qualquer chave cujo nome contenha "ano" com um ano plausível no valor
+              const buscarAnoEmChaves = (obj) => {
+                if (!obj || typeof obj !== 'object') return ''
+                const chaves = Object.keys(obj)
+                for (let kIdx = 0; kIdx < chaves.length; kIdx++) {
+                  if (!/ano/i.test(chaves[kIdx])) continue
+                  const tAnoK = comoTexto(obj[chaves[kIdx]]).trim()
+                  const mAnoK = tAnoK.match(/\b(20\d{2})\b/)
+                  if (mAnoK) return mAnoK[1]
+                }
+                return ''
+              }
+              for (let cIIdx = 0; cIIdx < cadeiaItens.length; cIIdx++) {
+                anoN = buscarAnoEmChaves(cadeiaItens[cIIdx]) || buscarAnoEmChaves(idNorma) || ''
+                if (anoN) break
+              }
             }
-          }
-          if (!anoN) {
-            console.log(
-              '[Radar] Senado: norma com Ano ilegível (chaves do item: ' +
-                JSON.stringify(Object.keys(fN)) +
-                '; id: ' +
-                JSON.stringify(idNorma) +
-                ') — o casamento do alvo fica tolerante a ano vazio.',
-            )
-          }
-          const ementaN = comoTexto(
-            chaveTolerante(fN, 'Ementa') ||
-              chaveTolerante(fN, 'EmentaMateria') ||
-              chaveTolerante(fN, 'EmentaNorma') ||
-              chaveTolerante(fN, 'Descricao') ||
-              chaveTolerante(idNorma, 'Ementa') ||
-              '',
-          ).trim()
-          const temConteudo = ementaN || numeroN || siglaN
-          if (!temConteudo) continue
-          const codigoMateria = comoTexto(fN.CodigoMateria || fN.CodigoNorma || '').trim()
-          saida.push({
-            sigla: siglaN,
-            numero: numeroN,
-            ano: anoN,
-            ementa: ementaN,
-            dataAssinatura: comoTexto(
-              fN.DataAssinatura || fN.DataPublicacao || fN.Data || idNorma.Data || '',
-            ).trim(),
-            url: comoTexto(
-              (fN.Urls && fN.Urls[0] && (fN.Urls[0].Url || fN.Urls[0].url)) ||
-                chaveTolerante(fN, 'UrlDocumento') ||
-                (codigoMateria
-                  ? 'https://www25.senado.leg.br/web/atividade/materias/-/materia/' + codigoMateria
-                  : ''),
-            ).trim(),
-          })
-        }
-        return saida
-      }
-      const tiposNormaSenado = ['LC', 'LCP', 'LEI', 'RES']
-      const registrosNormas = []
-      // ESTRATÉGIA: a listagem completa por ano da API de Normas do Senado é pesada e instável
-      // (voltou "API indisponível ou sem registros" em varreduras seguidas). A consulta DIRETA
-      // por alvo prioritário — esse endpoint aceita os params numero+ano e responde rápido,
-      // com resposta pequena — é o caminho PRIMÁRIO; a listagem anual vira complemento, só
-      // tentada se algum alvo não veio na busca direta.
-      //
-      // A consulta por numero+ano SEM a sigla é mais confiável: o acervo cataloga Lei
-      // Complementar como "LCP" (nunca "LC") e Resoluções de órgãos com siglas próprias
-      // variáveis — filtrar por sigla antes de extrair derrubaria o alvo correto. O ruído
-      // (DLG de radiodifusão com o mesmo número) é cortado, EXCETO quando casa com o alvo
-      // prioritário pela sigla normalizada (ver abaixo).
-      let buscouDiretaSenado = false
-      let senadoRespondeu = false
-      for (let aIdx = 0; aIdx < alvosPrioritariosSenado.length; aIdx++) {
-        const alvoA = alvosPrioritariosSenado[aIdx]
-        const jaTemAlvo = registrosNormas.some((n) =>
-          casaComAlvoPrioritario(normalizarSiglaNorma(n.sigla), n.numero, n.ano),
-        )
-        if (jaTemAlvo) continue
-        let adicionouAlvo = false
-        try {
-          // Consulta direta (numero+ano): resposta pequena, timeout curto basta.
-          const resAlvo = consultarComRetry(
-            'https://legis.senado.leg.br/dadosabertos/legislacao/lista?numero=' +
-              alvoA.numero +
-              '&ano=' +
-              alvoA.ano +
-              '&formato=json',
-            20,
-            3,
-          )
-          // A fonte RESPONDEU — distinto de "sem registros" e de "indisponível".
-          senadoRespondeu = true
-          // DIAGNÓSTICO: loga o JSON bruto da resposta para auditar o envelope do Senado.
-          const rawAlvoStr = String(resAlvo.raw || '{}')
-          console.log(
-            '[Radar] Raw Senado (' + alvoA.numero + '/' + alvoA.ano + '):',
-            rawAlvoStr.slice(0, 800),
-          )
-          const arrAlvo = extrairNormasSenado(JSON.parse(rawAlvoStr))
-          // DIAGNÓSTICO: quantidade extraída e TODAS as normas extraídas (não só a 1ª),
-          // para auditar os campos reais de cada registro (ex.: campo Ano vazio na LCP).
-          console.log(
-            '[Radar] Senado: ' +
-              arrAlvo.length +
-              ' norma(s) extraída(s) do alvo ' +
-              alvoA.numero +
-              '/' +
-              alvoA.ano,
-          )
-          if (arrAlvo.length > 0) {
-            console.log('[Radar] Normas extraídas do alvo:', JSON.stringify(arrAlvo))
-          }
-          for (let fIdx = 0; fIdx < arrAlvo.length; fIdx++) {
-            const nAlvo = arrAlvo[fIdx]
-            if (!nAlvo || !nAlvo.numero) continue
-            // Casamento TOLERANTE por numero+ano: quando o ano extraído vier vazio/ilegível,
-            // NÃO descartar o registro — tentar chaves alternativas (feitas na extração) e
-            // aceitar com o ano do alvo, logando o motivo. Só corta quando o ano é LEGÍVEL
-            // e divergente do alvo (ex.: DLG 239/2026 com ano 2026 e sigla não-casada).
-            const numeroCasa = String(nAlvo.numero) === alvoA.numero
-            const anoLegivel = String(nAlvo.ano || '').trim() !== ''
-            if (!numeroCasa) continue
-            if (anoLegivel && String(nAlvo.ano) !== alvoA.ano) continue
-            if (!anoLegivel) {
+            if (!anoN) {
+              // Fallback 2: campos de data (assinatura/publicação) carregam o ano da norma
+              for (let cIIdx = 0; cIIdx < cadeiaItens.length && !anoN; cIIdx++) {
+                anoN = primeiroAnoEmData(cadeiaItens[cIIdx], [
+                  'DataAssinatura',
+                  'DataPublicacao',
+                  'DataNorma',
+                  'DataMateria',
+                  'Data',
+                  'DataApresentacao',
+                ])
+              }
+            }
+            if (!anoN) {
               console.log(
-                '[Radar] Norma nº ' +
-                  nAlvo.numero +
-                  ' com ano ilegível — NÃO descartada; segue para verificação de sigla/pertinência contra o alvo ' +
-                  alvoA.numero +
-                  '/' +
-                  alvoA.ano +
-                  ' (ano herdado do alvo).',
+                '[Radar] Senado: norma com Ano ilegível (chaves do item: ' +
+                  JSON.stringify(Object.keys(fN)) +
+                  '; id: ' +
+                  JSON.stringify(idNorma) +
+                  ') — o casamento do alvo fica tolerante a ano vazio.',
               )
-              nAlvo.ano = alvoA.ano
             }
-            // ALVO PRIORITÁRIO não pode ser descartado pelo filtro de pertinência: a ementa
-            // oficial da LC 239/2026 fala em "estabilidade macroeconômica" e não cita REIDI/
-            // CBS/Lucro Presumido. Quando o número+ano casa com o alvo E a sigla normalizada
-            // é a do alvo, o registro entra SEM pertinência, com ementa bruta logada para
-            // auditoria. Ruído residual (ex.: DLG de radiodifusão) é cortado pela sigla.
-            const siglaAlvoN = normalizarSiglaNorma(nAlvo.sigla)
-            const textoAlvo = nAlvo.sigla + ' ' + nAlvo.numero + ' ' + nAlvo.ementa
-            const ehAlvoSigla = casaComAlvoPrioritario(siglaAlvoN, nAlvo.numero, nAlvo.ano)
-            if (
-              !ehAlvoSigla &&
-              !pertinenteNormaTexto(textoAlvo, siglaAlvoN, nAlvo.numero, nAlvo.ano)
+            const ementaN = comoTexto(
+              chaveTolerante(fN, 'Ementa') ||
+                chaveTolerante(fN, 'EmentaMateria') ||
+                chaveTolerante(fN, 'EmentaNorma') ||
+                chaveTolerante(fN, 'Descricao') ||
+                chaveTolerante(idNorma, 'Ementa') ||
+                '',
+            ).trim()
+            const temConteudo = ementaN || numeroN || siglaN
+            if (!temConteudo) continue
+            const codigoMateria = comoTexto(fN.CodigoMateria || fN.CodigoNorma || '').trim()
+            saida.push({
+              sigla: siglaN,
+              numero: numeroN,
+              ano: anoN,
+              ementa: ementaN,
+              dataAssinatura: comoTexto(
+                fN.DataAssinatura || fN.DataPublicacao || fN.Data || idNorma.Data || '',
+              ).trim(),
+              url: comoTexto(
+                (fN.Urls && fN.Urls[0] && (fN.Urls[0].Url || fN.Urls[0].url)) ||
+                  chaveTolerante(fN, 'UrlDocumento') ||
+                  (codigoMateria
+                    ? 'https://www25.senado.leg.br/web/atividade/materias/-/materia/' +
+                      codigoMateria
+                    : ''),
+              ).trim(),
+            })
+          }
+          return saida
+        }
+        const tiposNormaSenado = ['LC', 'LCP', 'LEI', 'RES']
+        const registrosNormas = []
+        // ESTRATÉGIA: a listagem completa por ano da API de Normas do Senado é pesada e instável
+        // (voltou "API indisponível ou sem registros" em varreduras seguidas). A consulta DIRETA
+        // por alvo prioritário — esse endpoint aceita os params numero+ano e responde rápido,
+        // com resposta pequena — é o caminho PRIMÁRIO; a listagem anual vira complemento, só
+        // tentada se algum alvo não veio na busca direta.
+        //
+        // A consulta por numero+ano SEM a sigla é mais confiável: o acervo cataloga Lei
+        // Complementar como "LCP" (nunca "LC") e Resoluções de órgãos com siglas próprias
+        // variáveis — filtrar por sigla antes de extrair derrubaria o alvo correto. O ruído
+        // (DLG de radiodifusão com o mesmo número) é cortado, EXCETO quando casa com o alvo
+        // prioritário pela sigla normalizada (ver abaixo).
+        let buscouDiretaSenado = false
+        let senadoRespondeu = false
+        const alvosNaoLocalizadosSenado = []
+        const ehAlvoPrioritario = (siglaN, numeroN, anoN) =>
+          alvosPrioritariosSenado.some(
+            (a) =>
+              a.numero === String(numeroN || '') &&
+              a.ano === String(anoN || '') &&
+              a.siglas.indexOf(siglaN) !== -1,
+          )
+        for (let aIdx = 0; aIdx < alvosPrioritariosSenado.length; aIdx++) {
+          const alvoA = alvosPrioritariosSenado[aIdx]
+          const jaTemAlvo = registrosNormas.some((n) =>
+            casaComAlvoPrioritario(normalizarSiglaNorma(n.sigla), n.numero, n.ano),
+          )
+          if (jaTemAlvo) continue
+          let adicionouAlvo = false
+          try {
+            // Consulta direta (numero+ano): resposta pequena, timeout curto basta.
+            const resAlvo = consultarComRetry(
+              'https://legis.senado.leg.br/dadosabertos/legislacao/lista?numero=' +
+                alvoA.numero +
+                '&ano=' +
+                alvoA.ano +
+                '&formato=json',
+              20,
+              3,
             )
-              continue
+            // A fonte RESPONDEU — distinto de "sem registros" e de "indisponível".
+            senadoRespondeu = true
+            // DIAGNÓSTICO: loga o JSON bruto da resposta para auditar o envelope do Senado.
+            const rawAlvoStr = String(resAlvo.raw || '{}')
             console.log(
-              '[Radar] Senado: norma ' +
-                nAlvo.sigla +
-                ' ' +
-                nAlvo.numero +
-                '/' +
-                nAlvo.ano +
-                (ehAlvoSigla
-                  ? ' CASA com o alvo prioritário '
-                  : ' pertinente por texto para o alvo ') +
-                alvoA.rotulo +
-                ' ' +
+              '[Radar] Raw Senado (' + alvoA.numero + '/' + alvoA.ano + '):',
+              rawAlvoStr.slice(0, 800),
+            )
+            const arrAlvo = extrairNormasSenado(JSON.parse(rawAlvoStr))
+            // DIAGNÓSTICO: quantidade extraída e TODAS as normas extraídas (não só a 1ª),
+            // para auditar os campos reais de cada registro (ex.: campo Ano vazio na LCP).
+            console.log(
+              '[Radar] Senado: ' +
+                arrAlvo.length +
+                ' norma(s) extraída(s) do alvo ' +
                 alvoA.numero +
                 '/' +
-                alvoA.ano +
-                ' (sigla normalizada: ' +
-                siglaAlvoN +
-                ').',
+                alvoA.ano,
             )
-            if (ehAlvoSigla) {
+            if (arrAlvo.length > 0) {
+              console.log('[Radar] Normas extraídas do alvo:', JSON.stringify(arrAlvo))
+            }
+            for (let fIdx = 0; fIdx < arrAlvo.length; fIdx++) {
+              const nAlvo = arrAlvo[fIdx]
+              if (!nAlvo || !nAlvo.numero) continue
+              // Casamento TOLERANTE por numero+ano: quando o ano extraído vier vazio/ilegível,
+              // NÃO descartar o registro — tentar chaves alternativas (feitas na extração) e
+              // aceitar com o ano do alvo, logando o motivo. Só corta quando o ano é LEGÍVEL
+              // e divergente do alvo (ex.: DLG 239/2026 com ano 2026 e sigla não-casada).
+              const numeroCasa = String(nAlvo.numero) === alvoA.numero
+              const anoLegivel = String(nAlvo.ano || '').trim() !== ''
+              if (!numeroCasa) continue
+              if (anoLegivel && String(nAlvo.ano) !== alvoA.ano) continue
+              if (!anoLegivel) {
+                console.log(
+                  '[Radar] Norma nº ' +
+                    nAlvo.numero +
+                    ' com ano ilegível — NÃO descartada; segue para verificação de sigla/pertinência contra o alvo ' +
+                    alvoA.numero +
+                    '/' +
+                    alvoA.ano +
+                    ' (ano herdado do alvo).',
+                )
+                nAlvo.ano = alvoA.ano
+              }
+              // ALVO PRIORITÁRIO não pode ser descartado pelo filtro de pertinência: a ementa
+              // oficial da LC 239/2026 fala em "estabilidade macroeconômica" e não cita REIDI/
+              // CBS/Lucro Presumido. Quando o número+ano casa com o alvo E a sigla normalizada
+              // é a do alvo, o registro entra SEM pertinência, com ementa bruta logada para
+              // auditoria. Ruído residual (ex.: DLG de radiodifusão) é cortado pela sigla.
+              const siglaAlvoN = normalizarSiglaNorma(nAlvo.sigla)
+              const textoAlvo = nAlvo.sigla + ' ' + nAlvo.numero + ' ' + nAlvo.ementa
+              const ehAlvoSigla = casaComAlvoPrioritario(siglaAlvoN, nAlvo.numero, nAlvo.ano)
+              if (
+                !ehAlvoSigla &&
+                !pertinenteNormaTexto(textoAlvo, siglaAlvoN, nAlvo.numero, nAlvo.ano) &&
+                // Registro com numero/ano ILEGÍVEIS não é descartado: pode ser o alvo com o
+                // acervo sujo — o casamento do alvo (acima) já trata ano vazio; aqui só passa
+                // adiante e o casamento definitivo (abaixo, loop de registros) decide.
+                !(!nAlvo.numero && !nAlvo.ano)
+              )
+                continue
               console.log(
-                '[Radar Tributário] Alvo prioritário aceito sem filtro de pertinência: ' +
+                '[Radar] Senado: norma ' +
                   nAlvo.sigla +
-                  ' nº ' +
+                  ' ' +
                   nAlvo.numero +
                   '/' +
                   nAlvo.ano +
-                  ' — título bruto: "' +
-                  textoAlvo.slice(0, 240) +
-                  '"',
+                  (ehAlvoSigla
+                    ? ' CASA com o alvo prioritário '
+                    : ' pertinente por texto para o alvo ') +
+                  alvoA.rotulo +
+                  ' ' +
+                  alvoA.numero +
+                  '/' +
+                  alvoA.ano +
+                  ' (sigla normalizada: ' +
+                  siglaAlvoN +
+                  ').',
               )
+              if (ehAlvoSigla) {
+                console.log(
+                  '[Radar Tributário] Alvo prioritário aceito sem filtro de pertinência: ' +
+                    nAlvo.sigla +
+                    ' nº ' +
+                    nAlvo.numero +
+                    '/' +
+                    nAlvo.ano +
+                    ' — título bruto: "' +
+                    textoAlvo.slice(0, 240) +
+                    '"',
+                )
+              }
+              if (
+                !registrosNormas.some(
+                  (x) =>
+                    x.sigla === nAlvo.sigla && x.numero === nAlvo.numero && x.ano === nAlvo.ano,
+                )
+              ) {
+                registrosNormas.push(nAlvo)
+                adicionouAlvo = true
+              }
             }
-            if (
-              !registrosNormas.some(
-                (x) => x.sigla === nAlvo.sigla && x.numero === nAlvo.numero && x.ano === nAlvo.ano,
-              )
-            ) {
-              registrosNormas.push(nAlvo)
-              adicionouAlvo = true
-            }
+          } catch (errAlvo) {
+            console.log(
+              '[Radar Tributário] Consulta direta ao alvo ' +
+                alvoA.numero +
+                '/' +
+                alvoA.ano +
+                ' falhou:',
+              errAlvo,
+            )
           }
-        } catch (errAlvo) {
-          console.log(
-            '[Radar Tributário] Consulta direta ao alvo ' +
-              alvoA.numero +
-              '/' +
-              alvoA.ano +
-              ' falhou:',
-            errAlvo,
-          )
+          if (
+            adicionouAlvo ||
+            registrosNormas.some((n) =>
+              casaComAlvoPrioritario(normalizarSiglaNorma(n.sigla), n.numero, n.ano),
+            )
+          ) {
+            buscouDiretaSenado = true
+          } else if (!senadoRespondeu) {
+            console.log(
+              '[Radar Tributário] Alvo prioritário ' +
+                alvoA.rotulo +
+                ' nº ' +
+                alvoA.numero +
+                '/' +
+                alvoA.ano +
+                ' não pôde ser verificado (fonte Senado indisponível).',
+            )
+          } else {
+            alvosNaoLocalizadosSenado.push(alvoA.rotulo + ' nº ' + alvoA.numero + '/' + alvoA.ano)
+            console.log(
+              '[Radar Tributário] Alvo prioritário ' +
+                alvoA.rotulo +
+                ' nº ' +
+                alvoA.numero +
+                '/' +
+                alvoA.ano +
+                ' não localizado no acervo do Senado (consulta direta numero+ano sem registros da sigla do alvo).',
+            )
+          }
         }
-        if (
-          adicionouAlvo ||
-          registrosNormas.some((n) =>
-            casaComAlvoPrioritario(normalizarSiglaNorma(n.sigla), n.numero, n.ano),
-          )
-        ) {
-          buscouDiretaSenado = true
-        } else if (!senadoRespondeu) {
+
+        // A listagem anual pesada do endpoint foi aposentada: com alvos não catalogados pelo
+        // acervo (ex.: Resolução CGSN 196/2026), ela seria tentada em TODA varredura e estoura
+        // timeout com frequência. A busca direta por numero+ano é a única via do Senado.
+
+        // TRÊS estados distintos para a fonte Senado:
+        // - "consultada": fonte respondeu E algum registro passou (busca direta achou o alvo
+        //   ou restou registro normativo);
+        // - "sem registros pertinentes": fonte RESPONDEU, mas nenhum registro passou nos
+        //   filtros — NÃO é indisponibilidade;
+        // - "indisponível": erro de rede/HTTP na consulta (nenhuma resposta).
+        if (registrosNormas.length > 0 || buscouDiretaSenado) {
+          fontesConsultadas.push('API de Normas do Senado')
+        } else if (senadoRespondeu) {
+          fontesSemRegistros.push('API de Normas do Senado')
           console.log(
-            '[Radar Tributário] Alvo prioritário ' +
-              alvoA.rotulo +
-              ' nº ' +
-              alvoA.numero +
-              '/' +
-              alvoA.ano +
-              ' não pôde ser verificado (fonte Senado indisponível).',
+            '[Radar Tributário] API de Normas do Senado consultada, sem registros pertinentes (fonte respondeu; nada passou nos filtros).',
           )
         } else {
-          alvosNaoLocalizados.push(alvoA.rotulo + ' nº ' + alvoA.numero + '/' + alvoA.ano)
+          fontesFalhadas.push('API de Normas do Senado')
           console.log(
-            '[Radar Tributário] Alvo prioritário ' +
-              alvoA.rotulo +
-              ' nº ' +
-              alvoA.numero +
-              '/' +
-              alvoA.ano +
-              ' não localizado no acervo do Senado (consulta direta numero+ano sem registros da sigla do alvo).',
+            '[Radar Tributário] API de Normas do Senado indisponível (erro de rede/HTTP).',
           )
         }
-      }
+        // Alvos prioritários que NEM a busca direta localizou no acervo (respondeu sem registro
+        // da sigla) — visíveis na resposta e no painel, sem caracterizar falha de fonte.
+        for (let anlIdx = 0; anlIdx < alvosNaoLocalizadosSenado.length; anlIdx++) {
+          alvosNaoLocalizados.push(alvosNaoLocalizadosSenado[anlIdx])
+        }
 
-      // A listagem anual pesada do endpoint foi aposentada: com alvos não catalogados pelo
-      // acervo (ex.: Resolução CGSN 196/2026), ela seria tentada em TODA varredura e estoura
-      // timeout com frequência. A busca direta por numero+ano é a única via do Senado.
-
-      // TRÊS estados distintos para a fonte Senado:
-      // - "consultada": fonte respondeu E algum registro passou (busca direta achou o alvo
-      //   ou restou registro normativo);
-      // - "sem registros pertinentes": fonte RESPONDEU, mas nenhum registro passou nos
-      //   filtros — NÃO é indisponibilidade;
-      // - "indisponível": erro de rede/HTTP na consulta (nenhuma resposta).
-      if (registrosNormas.length > 0 || buscouDiretaSenado) {
-        fontesConsultadas.push('API de Normas do Senado')
-      } else if (senadoRespondeu) {
-        fontesSemRegistros.push('API de Normas do Senado')
-        console.log(
-          '[Radar Tributário] API de Normas do Senado consultada, sem registros pertinentes (fonte respondeu; nada passou nos filtros).',
-        )
-      } else {
-        fontesFalhadas.push('API de Normas do Senado')
-        console.log('[Radar Tributário] API de Normas do Senado indisponível (erro de rede/HTTP).')
-      }
-
-      for (let lIdx = 0; lIdx < registrosNormas.length; lIdx++) {
-        const normaL = registrosNormas[lIdx]
-        if (!normaL.numero) continue
-        const siglaNormL = normalizarSiglaNorma(normaL.sigla)
-        const textoPertinencia = normaL.sigla + ' ' + normaL.numero + ' ' + normaL.ementa
-        // Registro casado com o alvo prioritário (numero+ano+sigla) não passa de novo pelo
-        // filtro de pertinência textual — o alvo foi aceito sem ele no loop acima.
-        const ehAlvoPrioritario =
-          alvosPrioritariosSenado.some(
-            (a) =>
-              a.numero === String(normaL.numero || '') &&
-              a.ano === String(normaL.ano || '') &&
-              a.siglas.indexOf(siglaNormL) !== -1,
-          ) ||
-          registrosNormas.some(
-            (x) => x.sigla === normaL.sigla && x.numero === normaL.numero && x.ano === normaL.ano,
+        for (let lIdx = 0; lIdx < registrosNormas.length; lIdx++) {
+          const normaL = registrosNormas[lIdx]
+          if (!normaL.numero) continue
+          const siglaNormL = normalizarSiglaNorma(normaL.sigla)
+          const textoPertinencia = normaL.sigla + ' ' + normaL.numero + ' ' + normaL.ementa
+          // Registro casado com o alvo prioritário (numero+ano+sigla) não passa de novo pelo
+          // filtro de pertinência textual — o alvo foi aceito sem ele no loop acima.
+          const casaAlvoPrioritario = ehAlvoPrioritario(siglaNormL, normaL.numero, normaL.ano)
+          if (
+            !casaAlvoPrioritario &&
+            !pertinenteNormaTexto(textoPertinencia, siglaNormL, normaL.numero, normaL.ano)
           )
-        if (
-          !ehAlvoPrioritario &&
-          !pertinenteNormaTexto(textoPertinencia, siglaNormL, normaL.numero, normaL.ano)
-        )
-          continue
-        // Filtro de ano: apenas normas novas (2026 em diante). Registro vindo do casamento
-        // do alvo prioritário tem o ano herdado do alvo (nunca vazio), então anoDoc ≥ 2026.
-        const anoDoc = parseInt(normaL.ano, 10)
-        if (!anoDoc || anoDoc < 2026) continue
+            continue
+          // Filtro de ano: apenas normas novas (2026 em diante). Registro vindo do casamento
+          // do alvo prioritário tem o ano herdado do alvo (nunca vazio), então anoDoc ≥ 2026.
+          const anoDoc = parseInt(normaL.ano, 10)
+          if (!anoDoc || anoDoc < 2026) continue
 
-        const tUpper = textoPertinencia.toUpperCase()
-        const tributoLexml =
-          tUpper.includes('CBS') && tUpper.includes('IBS')
-            ? 'CBS'
-            : tUpper.includes('CBS')
+          const tUpper = textoPertinencia.toUpperCase()
+          const tributoLexml =
+            tUpper.includes('CBS') && tUpper.includes('IBS')
               ? 'CBS'
-              : tUpper.includes('IBS')
-                ? 'IBS'
-                : 'Geral'
-        const linkNorma = normaL.url || 'https://normas.leg.br/busca'
-        // Rótulo do TÍTULO vem do alvo (LC/RES CGSN), não da sigla bruta do acervo — a
-        // catalogação varia (LCP/RC…) e o título precisa ser o que o usuário reconhece.
-        const alvoCasado = alvosPrioritariosSenado.find(
-          (a) =>
-            a.numero === normaL.numero &&
-            a.ano === normaL.ano &&
-            a.siglas.indexOf(siglaNormL) !== -1,
-        )
-        const rotuloTitulo = alvoCasado ? alvoCasado.rotulo : siglaNormL
-        const tituloDoc = rotuloTitulo + ' nº ' + normaL.numero + '/' + normaL.ano
-        // Dedupe por título/mensagem (independente do rótulo da fonte, antigo ou novo)
-        const filtroDedupe =
-          'titulo ~ "' +
-          escaparFiltro(tituloDoc) +
-          '" || mensagem ~ "' +
-          escaparFiltro(normaL.ementa.slice(0, 80)) +
-          '"'
-        let jaExisteLexml = null
-        try {
-          jaExisteLexml = $app.findFirstRecordByFilter('notificacoes_tributarias', filtroDedupe)
-        } catch (_) {}
-
-        if (!jaExisteLexml) {
-          const novaNotifLexml = new Record(notifCol)
-          novaNotifLexml.set('titulo', tituloDoc)
-          novaNotifLexml.set(
-            'mensagem',
-            (normaL.ementa ? normaL.ementa + ' ' : '') +
-              'Nova norma sancionada relacionada à Reforma Tributária, detectada na API de Normas Federais do Senado (' +
-              (normaL.dataAssinatura || 'sem data de assinatura') +
-              '). Fonte Oficial: ' +
-              linkNorma,
+              : tUpper.includes('CBS')
+                ? 'CBS'
+                : tUpper.includes('IBS')
+                  ? 'IBS'
+                  : 'Geral'
+          const linkNorma = normaL.url || 'https://normas.leg.br/busca'
+          // Rótulo do TÍTULO vem do alvo (LC/RES CGSN), não da sigla bruta do acervo — a
+          // catalogação varia (LCP/RC…) e o título precisa ser o que o usuário reconhece.
+          const alvoCasado = alvosPrioritariosSenado.find(
+            (a) =>
+              a.numero === normaL.numero &&
+              a.ano === normaL.ano &&
+              a.siglas.indexOf(siglaNormL) !== -1,
           )
-          novaNotifLexml.set('tipo', 'legislacao_nova')
-          novaNotifLexml.set('tributo', tributoLexml)
-          novaNotifLexml.set('ano', anoDoc)
-          novaNotifLexml.set('fonte', 'API de Normas do Senado')
-          novaNotifLexml.set('link_acao', '/legislacao')
-          novaNotifLexml.set('lida', false)
-          novaNotifLexml.set('email_enviado', false)
-          $app.save(novaNotifLexml)
-          novosEncontrados++
-          console.log('[Radar Tributário] Norma federal (Senado) registrada: ' + tituloDoc)
+          const rotuloTitulo = alvoCasado ? alvoCasado.rotulo : siglaNormL
+          const tituloDoc = rotuloTitulo + ' nº ' + normaL.numero + '/' + normaL.ano
+          // Dedupe por título/mensagem (independente do rótulo da fonte, antigo ou novo)
+          const filtroDedupe =
+            'titulo ~ "' +
+            escaparFiltro(tituloDoc) +
+            '" || mensagem ~ "' +
+            escaparFiltro(normaL.ementa.slice(0, 80)) +
+            '"'
+          let jaExisteLexml = null
+          try {
+            jaExisteLexml = $app.findFirstRecordByFilter('notificacoes_tributarias', filtroDedupe)
+          } catch (_) {}
+
+          if (!jaExisteLexml) {
+            const novaNotifLexml = new Record(notifCol)
+            novaNotifLexml.set('titulo', tituloDoc)
+            novaNotifLexml.set(
+              'mensagem',
+              (normaL.ementa ? normaL.ementa + ' ' : '') +
+                'Nova norma sancionada relacionada à Reforma Tributária, detectada na API de Normas Federais do Senado (' +
+                (normaL.dataAssinatura || 'sem data de assinatura') +
+                '). Fonte Oficial: ' +
+                linkNorma,
+            )
+            novaNotifLexml.set('tipo', 'legislacao_nova')
+            novaNotifLexml.set('tributo', tributoLexml)
+            novaNotifLexml.set('ano', anoDoc)
+            novaNotifLexml.set('fonte', 'API de Normas do Senado')
+            novaNotifLexml.set('link_acao', '/legislacao')
+            novaNotifLexml.set('lida', false)
+            novaNotifLexml.set('email_enviado', false)
+            $app.save(novaNotifLexml)
+            novosEncontrados++
+            console.log('[Radar Tributário] Norma federal (Senado) registrada: ' + tituloDoc)
+          }
         }
+      } catch (errLexml) {
+        console.log('[Radar Tributário] Erro na consulta ao LexML (Senado):', errLexml)
+        fontesFalhadas.push('LexML (acervo Senado)')
       }
-    } catch (errLexml) {
-      console.log('[Radar Tributário] Erro na consulta ao LexML (Senado):', errLexml)
-      fontesFalhadas.push('LexML (acervo Senado)')
-    }
 
     // FONTE: API de Dados Abertos da Câmara dos Deputados (PL/PLP de CBS, IBS e Reforma
     // Tributária) — por ÚLTIMO: quando indisponível, seus retries de rede não podem atrasar
     // a detecção dos alvos prioritários do Senado (a varredura da Câmara fora do ar chegou a
     // consumir ~70s antes do primeiro alvo ser verificado).
-    try {
-      const urlsCamaraSync = [
-        'https://dadosabertos.camara.leg.br/api/v2/proposicoes?siglaTipo=PL,PLP&keywords=CBS,IBS&ordem=DESC&ordenarPor=id&itens=8',
-        'https://dadosabertos.camara.leg.br/api/v2/proposicoes?siglaTipo=PL,PLP&keywords=reforma+tributaria&ordem=DESC&ordenarPor=id&itens=8',
-      ]
+    // PULADA sem falha quando desativada no painel (radar_fontes.ativa=false).
+    if (!fonteEstaAtiva('Câmara dos Deputados')) {
+      console.log(
+        '[Radar Tributário] Fonte "Câmara dos Deputados" DESATIVADA no painel — pulada sem falha.',
+      )
+    } else
+      try {
+        const urlsCamaraSync = [
+          'https://dadosabertos.camara.leg.br/api/v2/proposicoes?siglaTipo=PL,PLP&keywords=CBS,IBS&ordem=DESC&ordenarPor=id&itens=8',
+          'https://dadosabertos.camara.leg.br/api/v2/proposicoes?siglaTipo=PL,PLP&keywords=reforma+tributaria&ordem=DESC&ordenarPor=id&itens=8',
+        ]
 
-      let camaraOk = false
-      let camaraRegistros = 0
-      for (let uSyncIdx = 0; uSyncIdx < urlsCamaraSync.length; uSyncIdx++) {
-        const urlSyncC = urlsCamaraSync[uSyncIdx]
-        try {
-          const resSyncCamara = consultarComRetry(urlSyncC, 10, 3)
+        let camaraOk = false
+        let camaraRegistros = 0
+        for (let uSyncIdx = 0; uSyncIdx < urlsCamaraSync.length; uSyncIdx++) {
+          const urlSyncC = urlsCamaraSync[uSyncIdx]
+          try {
+            const resSyncCamara = consultarComRetry(urlSyncC, 10, 3)
 
-          if (resSyncCamara.statusCode === 200 && resSyncCamara.raw) {
-            camaraOk = true
-            const dataSyncCamara = JSON.parse(resSyncCamara.raw)
-            const listaSyncProps = dataSyncCamara?.dados || []
+            if (resSyncCamara.statusCode === 200 && resSyncCamara.raw) {
+              camaraOk = true
+              const dataSyncCamara = JSON.parse(resSyncCamara.raw)
+              const listaSyncProps = dataSyncCamara?.dados || []
 
-            for (let pSyncIdx = 0; pSyncIdx < listaSyncProps.length; pSyncIdx++) {
-              const prop = listaSyncProps[pSyncIdx]
-              if (!prop || !prop.id) continue
+              for (let pSyncIdx = 0; pSyncIdx < listaSyncProps.length; pSyncIdx++) {
+                const prop = listaSyncProps[pSyncIdx]
+                if (!prop || !prop.id) continue
 
-              const sigla = prop.siglaTipo || 'PL'
-              const num = prop.numero || ''
-              const ano = prop.ano ? parseInt(prop.ano, 10) : 2026
-              const ementa = (prop.ementa || '').trim()
-              const propId = String(prop.id)
+                const sigla = prop.siglaTipo || 'PL'
+                const num = prop.numero || ''
+                const ano = prop.ano ? parseInt(prop.ano, 10) : 2026
+                const ementa = (prop.ementa || '').trim()
+                const propId = String(prop.id)
 
-              const textoCompleto = `${sigla} ${num} ${ementa}`.toUpperCase()
-              const pertinente =
-                textoCompleto.includes('CBS') ||
-                textoCompleto.includes('IBS') ||
-                textoCompleto.includes('REFORMA TRIBUTÁRIA') ||
-                textoCompleto.includes('REFORMA TRIBUTARIA') ||
-                textoCompleto.includes('LC 214') ||
-                textoCompleto.includes('BENS E SERVIÇOS')
-              if (!pertinente) continue
-              camaraRegistros++
+                const textoCompleto = `${sigla} ${num} ${ementa}`.toUpperCase()
+                const pertinente =
+                  textoCompleto.includes('CBS') ||
+                  textoCompleto.includes('IBS') ||
+                  textoCompleto.includes('REFORMA TRIBUTÁRIA') ||
+                  textoCompleto.includes('REFORMA TRIBUTARIA') ||
+                  textoCompleto.includes('LC 214') ||
+                  textoCompleto.includes('BENS E SERVIÇOS')
+                if (!pertinente) continue
+                camaraRegistros++
 
-              let tributoClassificado = 'Geral'
-              if (textoCompleto.includes('CBS') && textoCompleto.includes('IBS')) {
-                tributoClassificado = 'CBS'
-              } else if (textoCompleto.includes('CBS')) {
-                tributoClassificado = 'CBS'
-              } else if (textoCompleto.includes('IBS')) {
-                tributoClassificado = 'IBS'
-              }
+                let tributoClassificado = 'Geral'
+                if (textoCompleto.includes('CBS') && textoCompleto.includes('IBS')) {
+                  tributoClassificado = 'CBS'
+                } else if (textoCompleto.includes('CBS')) {
+                  tributoClassificado = 'CBS'
+                } else if (textoCompleto.includes('IBS')) {
+                  tributoClassificado = 'IBS'
+                }
 
-              const tituloNotif = `${sigla} nº ${num}/${ano} — Proposição em Tramitação (Câmara)`
-              const linkOficialProp = `https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=${propId}`
+                const tituloNotif = `${sigla} nº ${num}/${ano} — Proposição em Tramitação (Câmara)`
+                const linkOficialProp = `https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=${propId}`
 
-              let jaExiste = null
-              try {
-                jaExiste = $app.findFirstRecordByFilter(
-                  'notificacoes_tributarias',
-                  `titulo ~ "${sigla} nº ${num}/${ano}" || (fonte ~ "Câmara dos Deputados" && mensagem ~ "${propId}")`,
-                )
-              } catch (_) {}
+                let jaExiste = null
+                try {
+                  jaExiste = $app.findFirstRecordByFilter(
+                    'notificacoes_tributarias',
+                    `titulo ~ "${sigla} nº ${num}/${ano}" || (fonte ~ "Câmara dos Deputados" && mensagem ~ "${propId}")`,
+                  )
+                } catch (_) {}
 
-              if (!jaExiste) {
-                const novaNotifSync = new Record(notifCol)
-                novaNotifSync.set('titulo', tituloNotif)
-                novaNotifSync.set(
-                  'mensagem',
-                  `${ementa ? ementa + ' ' : ''}Matéria em tramitação na Câmara dos Deputados. Fonte Oficial: ${linkOficialProp}`,
-                )
-                novaNotifSync.set('tipo', 'legislacao_nova')
-                novaNotifSync.set('tributo', tributoClassificado)
-                novaNotifSync.set('ano', ano)
-                novaNotifSync.set('fonte', 'Câmara dos Deputados')
-                novaNotifSync.set('link_acao', '/legislacao')
-                novaNotifSync.set('lida', false)
-                novaNotifSync.set('email_enviado', false)
-                $app.save(novaNotifSync)
-                novosEncontrados++
-                console.log(
-                  `[Radar Tributário] Proposição da Câmara registrada na sincronização manual: ${sigla} nº ${num}/${ano}`,
-                )
+                if (!jaExiste) {
+                  const novaNotifSync = new Record(notifCol)
+                  novaNotifSync.set('titulo', tituloNotif)
+                  novaNotifSync.set(
+                    'mensagem',
+                    `${ementa ? ementa + ' ' : ''}Matéria em tramitação na Câmara dos Deputados. Fonte Oficial: ${linkOficialProp}`,
+                  )
+                  novaNotifSync.set('tipo', 'legislacao_nova')
+                  novaNotifSync.set('tributo', tributoClassificado)
+                  novaNotifSync.set('ano', ano)
+                  novaNotifSync.set('fonte', 'Câmara dos Deputados')
+                  novaNotifSync.set('link_acao', '/legislacao')
+                  novaNotifSync.set('lida', false)
+                  novaNotifSync.set('email_enviado', false)
+                  $app.save(novaNotifSync)
+                  novosEncontrados++
+                  console.log(
+                    `[Radar Tributário] Proposição da Câmara registrada na sincronização manual: ${sigla} nº ${num}/${ano}`,
+                  )
+                }
               }
             }
+          } catch (errReqSync) {
+            console.log(
+              '[Radar Tributário] Aviso ao consultar URL Câmara no sync manual:',
+              urlSyncC,
+              errReqSync,
+            )
           }
-        } catch (errReqSync) {
-          console.log(
-            '[Radar Tributário] Aviso ao consultar URL Câmara no sync manual:',
-            urlSyncC,
-            errReqSync,
-          )
         }
-      }
-      // TRÊS estados, como no Senado: consultada (registros pertinentes) / sem registros
-      // pertinentes (respondeu, nada passou no filtro) / indisponível (erro de rede).
-      if (camaraOk) {
-        if (camaraRegistros > 0) {
-          fontesConsultadas.push('Câmara dos Deputados')
+        // TRÊS estados, como no Senado: consultada (registros pertinentes) / sem registros
+        // pertinentes (respondeu, nada passou no filtro) / indisponível (erro de rede).
+        if (camaraOk) {
+          if (camaraRegistros > 0) {
+            fontesConsultadas.push('Câmara dos Deputados')
+          } else {
+            fontesSemRegistros.push('Câmara dos Deputados')
+            console.log(
+              '[Radar Tributário] Câmara dos Deputados consultada, sem registros pertinentes (fonte respondeu).',
+            )
+          }
         } else {
-          fontesSemRegistros.push('Câmara dos Deputados')
-          console.log(
-            '[Radar Tributário] Câmara dos Deputados consultada, sem registros pertinentes (fonte respondeu).',
-          )
+          fontesFalhadas.push('Câmara dos Deputados')
         }
-      } else {
+      } catch (errCamaraSync) {
+        console.log('[Radar Tributário] Erro na varredura da Câmara no sync manual:', errCamaraSync)
         fontesFalhadas.push('Câmara dos Deputados')
       }
-    } catch (errCamaraSync) {
-      console.log('[Radar Tributário] Erro na varredura da Câmara no sync manual:', errCamaraSync)
-      fontesFalhadas.push('Câmara dos Deputados')
-    }
 
     // Monitoramento de decisões favoráveis dos Tribunais Superiores (Tema 118 / RE 592.616)
     let notifTema118 = null
@@ -1695,6 +1810,7 @@ const radarSincronizarHandler = (e) => {
       fontes_consultadas: fontesConsultadas,
       fontes_sem_registros: fontesSemRegistros,
       fontes_falhadas: fontesFalhadas,
+      fontes_desativadas: fontesDesativadas,
       alvos_nao_localizados: alvosNaoLocalizados,
       mensagem: 'Varredura e sincronização de alíquotas oficiais concluídas com sucesso.',
     })
