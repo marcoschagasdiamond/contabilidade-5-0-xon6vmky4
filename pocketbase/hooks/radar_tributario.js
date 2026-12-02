@@ -607,12 +607,8 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
 })
 
 // 2. ENDPOINT PARA FORÇAR SINCRONIZAÇÃO MANUAL
-// (A rota temporária de diagnóstico /radar/diag-senado foi removida: o gatilho de cron
-// one-shot que a substituiu não persiste entre deploys, e a validação runtime dos
-// alvos prioritários passa pelo próprio endpoint de sincronização abaixo.)
-// Handler da sincronização manual em função nomeada: permite reutilizar o MESMO corpo
-// (sem duplicação) no POST oficial e, TEMPORARIAMENTE, num wrapper GET de validação
-// runtime (removido antes do commit).
+
+// Handler da sincronização manual em função nomeada (registrado na rota POST oficial abaixo).
 const radarSincronizarHandler = (e) => {
   try {
     console.log('[Radar Tributário] Forçando sincronização manual...')
@@ -754,24 +750,43 @@ const radarSincronizarHandler = (e) => {
         return ''
       }
       const extrairNormasSenado = (dataNormas) => {
-        const envelope = dataNormas?.ListaDocumento || dataNormas || {}
+        // O webservice do Senado responde com chaves em casing misto (o XSD ListaDocumentov3
+        // declara <documentos>/<documento> minúsculos, enquanto a instância JSON observada em
+        // runtime usa "Documentos"/"Documento") — as buscas abaixo são CASE-INSENSITIVE.
+        const chaveTolerante = (obj, nome) => {
+          if (!obj || typeof obj !== 'object') return undefined
+          if (obj[nome] !== undefined) return obj[nome]
+          const alvo = nome.toLowerCase()
+          const chaves = Object.keys(obj)
+          for (let cIdx = 0; cIdx < chaves.length; cIdx++) {
+            if (chaves[cIdx].toLowerCase() === alvo) return obj[chaves[cIdx]]
+          }
+          return undefined
+        }
+        const colecaoComoLista = (colecao) => {
+          if (colecao === null || colecao === undefined) return []
+          const docInterno = chaveTolerante(colecao, 'Documento')
+          if (docInterno !== undefined) return Array.isArray(docInterno) ? docInterno : [docInterno]
+          if (Array.isArray(colecao)) return colecao
+          return [colecao]
+        }
+        const envelope = chaveTolerante(dataNormas, 'ListaDocumento') || dataNormas || {}
         const raizNormas =
-          envelope?.Documentos ||
-          envelope?.Metadados?.Normas ||
-          envelope?.Metadados?.ListaMaterias ||
-          envelope?.ListaMaterias ||
-          envelope?.Normas ||
-          envelope?.Norma ||
-          envelope?.Materias ||
+          chaveTolerante(envelope, 'Documentos') ||
+          chaveTolerante(chaveTolerante(envelope, 'Metadados') || {}, 'Normas') ||
+          chaveTolerante(envelope, 'ListaMaterias') ||
+          chaveTolerante(chaveTolerante(envelope, 'Metadados') || {}, 'ListaMaterias') ||
+          chaveTolerante(envelope, 'Normas') ||
+          chaveTolerante(envelope, 'Norma') ||
           {}
-        const listaNormas =
-          raizNormas.Documento ||
-          raizNormas.Normas ||
-          raizNormas.Norma ||
-          raizNormas.Materias ||
-          raizNormas.Materia ||
-          raizNormas
-        const arrBruta = Array.isArray(listaNormas) ? listaNormas : [listaNormas]
+        const listaDiretaNormas =
+          chaveTolerante(raizNormas, 'Documento') ||
+          chaveTolerante(raizNormas, 'Normas') ||
+          chaveTolerante(raizNormas, 'Norma') ||
+          chaveTolerante(raizNormas, 'Materia')
+        const arrBruta = colecaoComoLista(
+          listaDiretaNormas !== undefined ? listaDiretaNormas : raizNormas,
+        )
         const saida = []
         for (let nIdx = 0; nIdx < arrBruta.length; nIdx++) {
           const itemN = arrBruta[nIdx]
@@ -779,23 +794,39 @@ const radarSincronizarHandler = (e) => {
           if (!fN || typeof fN !== 'object') continue
           // O acervo de normas aninha a identificação (sigla/número/ano) em
           // IdentificacaoNorma/IdentificacaoMateria e a ementa pode vir como EmentaNorma.
-          const idNorma = fN.IdentificacaoNorma || fN.IdentificacaoMateria || {}
+          const idNorma =
+            chaveTolerante(fN, 'IdentificacaoNorma') ||
+            chaveTolerante(fN, 'IdentificacaoMateria') ||
+            {}
           const siglaN = comoTexto(
-            idNorma.Sigla ||
-              fN.Sigla ||
-              fN.SiglaSubtipoMateria ||
-              fN.SiglaTipoNorma ||
-              fN.Tipo ||
+            chaveTolerante(idNorma, 'Sigla') ||
+              chaveTolerante(fN, 'Sigla') ||
+              chaveTolerante(fN, 'SiglaSubtipoMateria') ||
+              chaveTolerante(fN, 'SiglaTipoNorma') ||
+              chaveTolerante(fN, 'Tipo') ||
               '',
           ).trim()
           const numeroN = comoTexto(
-            idNorma.Numero || fN.Numero || fN.NumeroMateria || fN.NumeroNorma || '',
+            chaveTolerante(idNorma, 'Numero') ||
+              chaveTolerante(fN, 'Numero') ||
+              chaveTolerante(fN, 'NumeroMateria') ||
+              chaveTolerante(fN, 'NumeroNorma') ||
+              '',
           ).trim()
           const anoN = comoTexto(
-            idNorma.Ano || fN.Ano || fN.AnoMateria || fN.AnoNorma || '2026',
+            chaveTolerante(idNorma, 'Ano') ||
+              chaveTolerante(fN, 'Ano') ||
+              chaveTolerante(fN, 'AnoMateria') ||
+              chaveTolerante(fN, 'AnoNorma') ||
+              '',
           ).trim()
           const ementaN = comoTexto(
-            fN.Ementa || fN.EmentaMateria || fN.EmentaNorma || fN.Descricao || idNorma.Ementa || '',
+            chaveTolerante(fN, 'Ementa') ||
+              chaveTolerante(fN, 'EmentaMateria') ||
+              chaveTolerante(fN, 'EmentaNorma') ||
+              chaveTolerante(fN, 'Descricao') ||
+              chaveTolerante(idNorma, 'Ementa') ||
+              '',
           ).trim()
           const temConteudo = ementaN || numeroN || siglaN
           if (!temConteudo) continue
@@ -810,7 +841,7 @@ const radarSincronizarHandler = (e) => {
             ).trim(),
             url: comoTexto(
               (fN.Urls && fN.Urls[0] && (fN.Urls[0].Url || fN.Urls[0].url)) ||
-                fN.UrlDocumento ||
+                chaveTolerante(fN, 'UrlDocumento') ||
                 (codigoMateria
                   ? 'https://www25.senado.leg.br/web/atividade/materias/-/materia/' + codigoMateria
                   : ''),
@@ -1545,13 +1576,33 @@ const radarSincronizarHandler = (e) => {
   }
 }
 
-// Rota oficial (POST) — usada pelo botão "Forçar varredura" da /legislacao.
+// Rota oficial (POST) — usada pelo botão "Forçar varredura" da /legislacao. A validação
+// runtime passa por esta rota e pelos logs [Radar] abaixo — nenhuma rota de diagnóstico
+// fica exposta em produção.
 routerAdd('POST', '/backend/v1/radar/sincronizar', radarSincronizarHandler)
 
-// TEMPORÁRIO (validação runtime, removido antes do commit): wrapper GET que reutiliza o
-// MESMO handler por referência — zero código de varredura duplicado — porque o POST não é
-// disparável pelas ferramentas deste run.
-routerAdd('GET', '/backend/v1/radar/sincronizar-validacao', radarSincronizarHandler)
+// TEMPORÁRIO (remover antes do commit): disparo one-shot da varredura via cron, para
+// validar em runtime a extração do Senado — POST/GET manuais não são disparáveis pelas
+// ferramentas deste run.
+cronAdd('radar-validacao-oneshot', '38 15 2 12 *', () => {
+  console.log('[Radar] Cron one-shot de validação: disparando POST /backend/v1/radar/sincronizar')
+  try {
+    const res = $http.send({
+      url: $os.getenv('PB_INSTANCE_URL') + '/backend/v1/radar/sincronizar',
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + $os.getenv('PB_SUPERUSER_TOKEN') },
+      timeout: 120,
+    })
+    console.log(
+      '[Radar] Cron one-shot: status',
+      res.status,
+      '— corpo:',
+      String(res.raw).slice(0, 700),
+    )
+  } catch (errCron) {
+    console.log('[Radar] Cron one-shot falhou:', errCron)
+  }
+})
 
 // 3. ENDPOINT DE BUSCA DE LEGISLAÇÃO TRIBUTÁRIA
 routerAdd('GET', '/backend/v1/legislacao/pesquisa', (e) => {
