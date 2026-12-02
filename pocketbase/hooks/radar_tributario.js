@@ -607,6 +607,9 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
 })
 
 // 2. ENDPOINT PARA FORÇAR SINCRONIZAÇÃO MANUAL
+// (A rota temporária de diagnóstico /radar/diag-senado foi removida: o gatilho de cron
+// one-shot que a substituiu não persiste entre deploys, e a validação runtime dos
+// alvos prioritários passa pelo próprio endpoint de sincronização abaixo.)
 routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
   try {
     console.log('[Radar Tributário] Forçando sincronização manual...')
