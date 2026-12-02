@@ -284,6 +284,7 @@ export async function dispararVarreduraRadar(): Promise<{
   emailsEnviados?: number
   mensagem?: string
   fontes_consultadas?: string[]
+  fontes_sem_registros?: string[]
   fontes_falhadas?: string[]
   alvos_nao_localizados?: string[]
 }> {
@@ -293,6 +294,7 @@ export async function dispararVarreduraRadar(): Promise<{
       novosEncontrados?: number
       mensagem?: string
       fontes_consultadas?: string[]
+      fontes_sem_registros?: string[]
       fontes_falhadas?: string[]
       alvos_nao_localizados?: string[]
     }>('/backend/v1/radar/sincronizar', { method: 'POST' })

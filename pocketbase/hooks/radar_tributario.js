@@ -618,9 +618,13 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
     const paramCol = $app.findCollectionByNameOrId('parametros_tributarios')
     const notifCol = $app.findCollectionByNameOrId('notificacoes_tributarias')
 
-    // Controle de saúde das fontes consultadas (transparência na resposta do /radar/sincronizar)
+    // Controle de saúde das fontes consultadas (transparência na resposta do /radar/sincronizar).
+    // TRÊS estados distintos por fonte: "consultada" (registros aceitos), "consultada sem
+    // registros pertinentes" (fonte respondeu, mas nada passou no filtro) e "indisponível"
+    // (erro de rede/HTTP). Não confundir indisponibilidade com falta de registros.
     const fontesConsultadas = []
     const fontesFalhadas = []
+    const fontesSemRegistros = []
     // Alvos prioritários que a busca direta NÃO localizou no acervo do Senado (ex.: Resoluções
     // do CGSN, que o endpoint de normas federais não cataloga) — reportados na resposta para
     // transparência, sem caracterizar falha de fonte.
@@ -669,6 +673,7 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
       ]
 
       let camaraOk = false
+      let camaraRegistros = 0
       for (let uSyncIdx = 0; uSyncIdx < urlsCamaraSync.length; uSyncIdx++) {
         const urlSyncC = urlsCamaraSync[uSyncIdx]
         try {
@@ -698,6 +703,7 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
                 textoCompleto.includes('LC 214') ||
                 textoCompleto.includes('BENS E SERVIÇOS')
               if (!pertinente) continue
+              camaraRegistros++
 
               let tributoClassificado = 'Geral'
               if (textoCompleto.includes('CBS') && textoCompleto.includes('IBS')) {
@@ -749,8 +755,17 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
           )
         }
       }
+      // TRÊS estados, como no Senado: consultada (registros pertinentes) / sem registros
+      // pertinentes (respondeu, nada passou no filtro) / indisponível (erro de rede).
       if (camaraOk) {
-        fontesConsultadas.push('Câmara dos Deputados')
+        if (camaraRegistros > 0) {
+          fontesConsultadas.push('Câmara dos Deputados')
+        } else {
+          fontesSemRegistros.push('Câmara dos Deputados')
+          console.log(
+            '[Radar Tributário] Câmara dos Deputados consultada, sem registros pertinentes (fonte respondeu).',
+          )
+        }
       } else {
         fontesFalhadas.push('Câmara dos Deputados')
       }
@@ -765,16 +780,15 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
     try {
       // Alvos prioritários (sigla+número+ano): normas de interesse direto da Reforma cujas
       // ementas oficiais NÃO citam as palavras-chave abaixo (ex.: LC 239/2026, cuja ementa
-      // oficial não menciona REIDI/CBS/Lucro Presumido). A lista garante a detecção
-      // independente do texto da ementa.
+      // oficial fala em "estabilidade macroeconômica" e não menciona REIDI/CBS/Lucro
+      // Presumido). A lista garante a detecção independente do texto da ementa.
+      //
+      // RES CGSN 196/2026 NÃO É alvo da fonte Senado: a busca numero=196&ano=2026 no acervo
+      // devolve apenas um Decreto Legislativo de radiodifusão comunitária — a Resolução do
+      // CGSN não é catalogada por esse endpoint. Ela permanece como CONTEÚDO CURADO no site
+      // (alerta no topo e entrada do FAQ da /legislacao, em src/data/ e na página).
       const alvosPrioritariosSenado = [
         { siglas: ['LC', 'LCP'], rotulo: 'LC', numero: '239', ano: '2026' },
-        {
-          siglas: ['RES', 'RCGSN', 'RESGSN', 'RCSN', 'RC', 'CGSN', 'RES CGSN'],
-          rotulo: 'RES CGSN',
-          numero: '196',
-          ano: '2026',
-        },
       ]
       // A API de Normas do Senado registra Lei Complementar com a sigla "LCP" (não "LC") —
       // comparar com "LC" puro nunca casa. Normaliza para o denominador comum.
@@ -897,11 +911,12 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
       // tentada se algum alvo não veio na busca direta.
       //
       // A consulta por numero+ano SEM a sigla é mais confiável: o acervo cataloga Lei
-      // Complementar como "LCP" (nunca "LC") e Resoluções de órgãos (ex.: CGSN) com siglas
-      // próprias variáveis — filtrar por sigla antes de extrair derrubaria o alvo correto.
-      // O ruído (DLG de radiodifusão com o mesmo número) é cortado depois, pela pertinência
-      // temática do texto da ementa.
+      // Complementar como "LCP" (nunca "LC") e Resoluções de órgãos com siglas próprias
+      // variáveis — filtrar por sigla antes de extrair derrubaria o alvo correto. O ruído
+      // (DLG de radiodifusão com o mesmo número) é cortado, EXCETO quando casa com o alvo
+      // prioritário pela sigla normalizada (ver abaixo).
       let buscouDiretaSenado = false
+      let senadoRespondeu = false
       for (let aIdx = 0; aIdx < alvosPrioritariosSenado.length; aIdx++) {
         const alvoA = alvosPrioritariosSenado[aIdx]
         const jaTemAlvo = registrosNormas.some((n) =>
@@ -920,23 +935,39 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
             20,
             3,
           )
+          // A fonte RESPONDEU — distinto de "sem registros" e de "indisponível".
+          senadoRespondeu = true
           const arrAlvo = extrairNormasSenado(JSON.parse(String(resAlvo.raw || '{}')))
           for (let fIdx = 0; fIdx < arrAlvo.length; fIdx++) {
             const nAlvo = arrAlvo[fIdx]
             if (!nAlvo || !nAlvo.numero) continue
             if (String(nAlvo.numero) !== alvoA.numero || String(nAlvo.ano) !== alvoA.ano) continue
-            // O número+ano pode devolver outros tipos com o mesmo número (ex.: DLG 239 de
-            // radiodifusão): a pertinência temática decide o que entra.
+            // ALVO PRIORITÁRIO não pode ser descartado pelo filtro de pertinência: a ementa
+            // oficial da LC 239/2026 fala em "estabilidade macroeconômica" e não cita REIDI/
+            // CBS/Lucro Presumido. Quando o número+ano casa com o alvo E a sigla normalizada
+            // é a do alvo, o registro entra SEM pertinência, com ementa bruta logada para
+            // auditoria. Ruído residual (ex.: DLG de radiodifusão) é cortado pela sigla.
+            const siglaAlvoN = normalizarSiglaNorma(nAlvo.sigla)
             const textoAlvo = nAlvo.sigla + ' ' + nAlvo.numero + ' ' + nAlvo.ementa
+            const ehAlvoSigla = casaComAlvoPrioritario(siglaAlvoN, nAlvo.numero, nAlvo.ano)
             if (
-              !pertinenteNormaTexto(
-                textoAlvo,
-                normalizarSiglaNorma(nAlvo.sigla),
-                nAlvo.numero,
-                nAlvo.ano,
-              )
+              !ehAlvoSigla &&
+              !pertinenteNormaTexto(textoAlvo, siglaAlvoN, nAlvo.numero, nAlvo.ano)
             )
               continue
+            if (ehAlvoSigla) {
+              console.log(
+                '[Radar Tributário] Alvo prioritário aceito sem filtro de pertinência: ' +
+                  nAlvo.sigla +
+                  ' nº ' +
+                  nAlvo.numero +
+                  '/' +
+                  nAlvo.ano +
+                  ' — título bruto: "' +
+                  textoAlvo.slice(0, 240) +
+                  '"',
+              )
+            }
             if (
               !registrosNormas.some((x) => x.sigla === nAlvo.sigla && x.numero === nAlvo.numero)
             ) {
@@ -961,6 +992,16 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
           )
         ) {
           buscouDiretaSenado = true
+        } else if (!senadoRespondeu) {
+          console.log(
+            '[Radar Tributário] Alvo prioritário ' +
+              alvoA.rotulo +
+              ' nº ' +
+              alvoA.numero +
+              '/' +
+              alvoA.ano +
+              ' não pôde ser verificado (fonte Senado indisponível).',
+          )
         } else {
           alvosNaoLocalizados.push(alvoA.rotulo + ' nº ' + alvoA.numero + '/' + alvoA.ano)
           console.log(
@@ -970,7 +1011,7 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
               alvoA.numero +
               '/' +
               alvoA.ano +
-              ' não localizado no acervo do Senado (consulta direta numero+ano sem registros pertinentes).',
+              ' não localizado no acervo do Senado (consulta direta numero+ano sem registros da sigla do alvo).',
           )
         }
       }
@@ -979,13 +1020,22 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
       // acervo (ex.: Resolução CGSN 196/2026), ela seria tentada em TODA varredura e estoura
       // timeout com frequência. A busca direta por numero+ano é a única via do Senado.
 
-      // A fonte Senado conta como consultada quando a busca direta por alvo funcionou
-      // (buscouDiretaSenado) OU quando restou algum registro normativo.
+      // TRÊS estados distintos para a fonte Senado:
+      // - "consultada": fonte respondeu E algum registro passou (busca direta achou o alvo
+      //   ou restou registro normativo);
+      // - "sem registros pertinentes": fonte RESPONDEU, mas nenhum registro passou nos
+      //   filtros — NÃO é indisponibilidade;
+      // - "indisponível": erro de rede/HTTP na consulta (nenhuma resposta).
       if (registrosNormas.length > 0 || buscouDiretaSenado) {
         fontesConsultadas.push('API de Normas do Senado')
+      } else if (senadoRespondeu) {
+        fontesSemRegistros.push('API de Normas do Senado')
+        console.log(
+          '[Radar Tributário] API de Normas do Senado consultada, sem registros pertinentes (fonte respondeu; nada passou nos filtros).',
+        )
       } else {
         fontesFalhadas.push('API de Normas do Senado')
-        console.log('[Radar Tributário] API de Normas do Senado indisponível ou sem registros.')
+        console.log('[Radar Tributário] API de Normas do Senado indisponível (erro de rede/HTTP).')
       }
 
       for (let lIdx = 0; lIdx < registrosNormas.length; lIdx++) {
@@ -1437,6 +1487,7 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
       novosEncontrados,
       emailsEnviados,
       fontes_consultadas: fontesConsultadas,
+      fontes_sem_registros: fontesSemRegistros,
       fontes_falhadas: fontesFalhadas,
       alvos_nao_localizados: alvosNaoLocalizados,
       mensagem: 'Varredura e sincronização de alíquotas oficiais concluídas com sucesso.',
