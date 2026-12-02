@@ -647,7 +647,6 @@ migrate(
         ],
       })
       app.save(col)
-      ec
     }
 
     // ---------- seed idempotente item a item (apenas templates, empresa = '') ----------
@@ -664,9 +663,6 @@ migrate(
           const chave = sub.subsecao + '|' + descricao
           if (existentes.has(chave)) return
           const rec = new Record(app.findCollectionByNameOrId('checklist_itens'))
-          rec.set('empresa', '')
-          rec.set('user_id', '')
-          rec.set('template_id', '')
           rec.set('bloco', bloco.bloco)
           rec.set('area', bloco.area)
           rec.set('subsecao', sub.subsecao)

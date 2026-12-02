@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T23:21:27.846Z",
+  "generatedAt": "2026-12-02T23:44:02.161Z",
   "collections": [
     {
       "name": "users",
@@ -3812,6 +3812,124 @@
       ],
       "indexes": [
         "CREATE UNIQUE INDEX idx_radar_alvos_sigla_numero_ano ON radar_alvos (sigla, numero, ano)"
+      ]
+    },
+    {
+      "name": "checklist_itens",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (empresa = '' || user_id = @request.auth.id || empresa.user_id = @request.auth.id || @request.auth.nivel_acesso = 'master' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "view": "@request.auth.id != '' && (empresa = '' || user_id = @request.auth.id || empresa.user_id = @request.auth.id || @request.auth.nivel_acesso = 'master' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "create": "@request.auth.id != '' && (user_id = @request.auth.id || @request.auth.nivel_acesso = 'master' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "update": "@request.auth.id != '' && (user_id = @request.auth.id || @request.auth.nivel_acesso = 'master' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.email = 'marcoschagasdiamond@icloud.com')"
+      },
+      "fields": [
+        {
+          "name": "empresa",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "clientes_empresas"
+        },
+        {
+          "name": "user_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "template_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "bloco",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "area",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "subsecao",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "descricao",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "prazo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "responsavel",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "criticidade",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["Crítica", "Alta", "Média"]
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["pendente", "em_andamento", "concluido"]
+        },
+        {
+          "name": "data_conclusao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "evidencia",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_checklist_instancia ON checklist_itens (subsecao, descricao, empresa)",
+        "CREATE INDEX idx_checklist_empresa ON checklist_itens (empresa)"
       ]
     }
   ]
