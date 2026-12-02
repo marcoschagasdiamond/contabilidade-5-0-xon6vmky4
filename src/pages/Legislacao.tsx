@@ -4,6 +4,7 @@ import {
   pesquisarLegislacao,
   ItemLegislacao,
   dispararVarreduraRadar,
+  RespostaVarreduraRadar,
   listarParametrosTributarios,
   ParametroTributario,
   listarNotificacoesTributarias,
@@ -21,6 +22,8 @@ import {
 } from '@/components/ui/select'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useToast } from '@/hooks/use-toast'
+import { useAuth } from '@/context/AuthContext'
+import PainelFontesRadar from '@/components/legislacao/PainelFontesRadar'
 import { CardExplicacaoLegislacao } from '@/components/legislacao/CardExplicacaoLegislacao'
 import SecaoDuplaAcaoFinal from '@/components/common/SecaoDuplaAcaoFinal'
 import { derivarChaveNorma } from '@/services/explicadorLegislacao'
@@ -29,11 +32,14 @@ import { TarjaPrazoCard } from '@/components/legislacao/TarjaPrazoCard'
 
 export default function Legislacao() {
   const { toast } = useToast()
+  const { isMaster } = useAuth()
   const [busca, setBusca] = useState('')
   const [filtroTributo, setFiltroTributo] = useState('TODOS')
   const [filtroAno, setFiltroAno] = useState('TODOS')
   const [filtroTipo, setFiltroTipo] = useState('todos')
 
+  const [painelFontesAberto, setPainelFontesAberto] = useState(false)
+  const [ultimaVarredura, setUltimaVarredura] = useState<RespostaVarreduraRadar | null>(null)
   const [itens, setItens] = useState<ItemLegislacao[]>([])
   const [carregando, setCarregando] = useState(true)
   const [sincronizando, setSincronizando] = useState(false)
@@ -124,6 +130,7 @@ export default function Legislacao() {
       if (res.sucesso) {
         const falhadas = res.fontes_falhadas || []
         const semRegistros = res.fontes_sem_registros || []
+        const desativadas = res.fontes_desativadas || []
         const alvosNaoLocalizados = res.alvos_nao_localizados || []
         const avisoAlvos = alvosNaoLocalizados.length
           ? ` Não localizado(s) no acervo do Senado (sem catalogação): ${alvosNaoLocalizados.join(', ')}.`
@@ -131,27 +138,36 @@ export default function Legislacao() {
         const avisoSemRegistros = semRegistros.length
           ? ` ${semRegistros.join(' e ')}: consultada(s), sem registros pertinentes.`
           : ''
+        const avisoDesativadas = desativadas.length
+          ? ` ${desativadas.join(' e ')} desativada(s) no Painel de Fontes (não consultada(s)).`
+          : ''
         if (falhadas.length > 0) {
           // Fontes respondidas mas sem registros pertinentes NÃO contam como indisponíveis.
+          // Fontes desativadas também não contam como indisponíveis — foram puladas por configuração.
           const totalFontes =
-            (res.fontes_consultadas?.length || 0) + semRegistros.length + falhadas.length
+            (res.fontes_consultadas?.length || 0) +
+            semRegistros.length +
+            falhadas.length +
+            desativadas.length
           const consultadas = totalFontes - falhadas.length
           toast({
             variant: 'destructive',
             title: 'Sincronização concluída com ressalvas',
             description: `Consultadas ${consultadas} de ${totalFontes} fontes — ${falhadas.join(
               ' e ',
-            )} indisponível(is).${avisoSemRegistros} ${res.novosEncontrados || 0} novo(s) parâmetro(s) processados.${avisoAlvos}`,
+            )} indisponível(is).${avisoDesativadas}${avisoSemRegistros} ${res.novosEncontrados || 0} novo(s) parâmetro(s) processados.${avisoAlvos}`,
           })
         } else {
           toast({
             title: 'Varredura Concluída',
-            description: `Fontes oficiais consultadas.${avisoSemRegistros} ${res.novosEncontrados || 0} novo(s) parâmetro(s) processados.${avisoAlvos}`,
+            description: `Fontes oficiais consultadas.${avisoDesativadas}${avisoSemRegistros} ${res.novosEncontrados || 0} novo(s) parâmetro(s) processados.${avisoAlvos}`,
           })
         }
+        setUltimaVarredura(res)
         carregarDados()
         carregarParametros()
         carregarNotificacoesEMarcarLidas()
+        setPainelFontesAberto(true)
       } else {
         toast({
           title: 'Aviso de Sincronização',
@@ -747,6 +763,14 @@ export default function Legislacao() {
       </div>
 
       <main className="max-w-[1200px] mx-auto px-4 sm:px-6 mt-8 space-y-10">
+        {/* Painel de Fontes do Radar — visível e editável SOMENTE ao usuário master */}
+        {isMaster && (
+          <PainelFontesRadar
+            aberto={painelFontesAberto}
+            onToggleAberto={() => setPainelFontesAberto((v) => !v)}
+            ultimaVarredura={ultimaVarredura}
+          />
+        )}
         {/* QUADRO DE GRANDE DESTAQUE: RADAR DE ALERTAS & ALÍQUOTAS CBS/IBS (Padrão Diamond Group, sem ícones) */}
         <section aria-labelledby="titulo-radar-alertas">
           <div className="rounded-2xl border-2 border-[#D4AF37] bg-gradient-to-br from-[#07132B] via-[#0A1A38] to-[#07132B] text-white p-6 sm:p-8 shadow-[0_12px_40px_rgba(7,19,43,0.55)] relative overflow-hidden">

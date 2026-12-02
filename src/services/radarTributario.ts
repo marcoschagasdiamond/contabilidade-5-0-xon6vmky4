@@ -278,7 +278,7 @@ export async function salvarConfiguracaoDestinatariosRadar(params: {
   }
 }
 
-export async function dispararVarreduraRadar(): Promise<{
+export interface RespostaVarreduraRadar {
   sucesso: boolean
   novosEncontrados?: number
   emailsEnviados?: number
@@ -286,22 +286,115 @@ export async function dispararVarreduraRadar(): Promise<{
   fontes_consultadas?: string[]
   fontes_sem_registros?: string[]
   fontes_falhadas?: string[]
+  fontes_desativadas?: string[]
   alvos_nao_localizados?: string[]
-}> {
+}
+
+export async function dispararVarreduraRadar(): Promise<RespostaVarreduraRadar> {
   try {
-    const res = await pb.send<{
-      sucesso: boolean
-      novosEncontrados?: number
-      mensagem?: string
-      fontes_consultadas?: string[]
-      fontes_sem_registros?: string[]
-      fontes_falhadas?: string[]
-      alvos_nao_localizados?: string[]
-    }>('/backend/v1/radar/sincronizar', { method: 'POST' })
+    const res = await pb.send<RespostaVarreduraRadar>('/backend/v1/radar/sincronizar', {
+      method: 'POST',
+    })
     return res
   } catch (err) {
     console.warn('[Radar] Falha ao disparar sincronização manual:', err)
     return { sucesso: false }
+  }
+}
+
+/**
+ * Painel de Fontes do Radar (coleções radar_fontes / radar_alvos — escrita restrita ao master).
+ */
+export interface FonteRadar {
+  id: string
+  nome: string
+  ativa: boolean
+  ordem?: number
+  created?: string
+  updated?: string
+}
+
+export interface AlvoPrioritarioRadar {
+  id: string
+  sigla: string
+  rotulo: string
+  numero: string
+  ano: string
+  ativo: boolean
+  fonte?: string
+  created?: string
+  updated?: string
+}
+
+/** Lista as fontes de consulta do Radar (Senado, Câmara dos Deputados, ...) */
+export async function listarFontesRadar(): Promise<FonteRadar[]> {
+  try {
+    const records = await pb.collection('radar_fontes').getFullList<FonteRadar>({
+      sort: 'ordem,nome',
+    })
+    return records
+  } catch (err) {
+    console.warn('[Radar] Erro ao listar fontes da coleção radar_fontes:', err)
+    return []
+  }
+}
+
+/** Ativa ou desativa uma fonte de consulta do Radar */
+export async function alternarFonteRadar(id: string, ativa: boolean): Promise<boolean> {
+  try {
+    await pb.collection('radar_fontes').update(id, { ativa })
+    return true
+  } catch (err) {
+    console.warn('[Radar] Erro ao alternar estado da fonte no radar_fontes:', err)
+    return false
+  }
+}
+
+/** Lista os alvos prioritários do Radar (ex.: LC 239/2026) */
+export async function listarAlvosPrioritariosRadar(): Promise<AlvoPrioritarioRadar[]> {
+  try {
+    const records = await pb.collection('radar_alvos').getFullList<AlvoPrioritarioRadar>({
+      sort: '-created',
+    })
+    return records
+  } catch (err) {
+    console.warn('[Radar] Erro ao listar alvos da coleção radar_alvos:', err)
+    return []
+  }
+}
+
+/** Adiciona um alvo prioritário (ex.: LC 239/2026 consultada na fonte API de Normas do Senado) */
+export async function adicionarAlvoPrioritarioRadar(params: {
+  sigla: string
+  rotulo: string
+  numero: string
+  ano: string
+  fonte?: string
+}): Promise<AlvoPrioritarioRadar | null> {
+  try {
+    const record = await pb.collection('radar_alvos').create<AlvoPrioritarioRadar>({
+      sigla: params.sigla.trim().toUpperCase(),
+      rotulo: params.rotulo.trim() || params.sigla.trim().toUpperCase(),
+      numero: params.numero.trim(),
+      ano: params.ano.trim(),
+      ativo: true,
+      fonte: params.fonte?.trim() || 'API de Normas do Senado',
+    })
+    return record
+  } catch (err) {
+    console.warn('[Radar] Erro ao adicionar alvo prioritário no radar_alvos:', err)
+    return null
+  }
+}
+
+/** Remove um alvo prioritário do Radar */
+export async function removerAlvoPrioritarioRadar(id: string): Promise<boolean> {
+  try {
+    await pb.collection('radar_alvos').delete(id)
+    return true
+  } catch (err) {
+    console.warn('[Radar] Erro ao remover alvo prioritário do radar_alvos:', err)
+    return false
   }
 }
 
