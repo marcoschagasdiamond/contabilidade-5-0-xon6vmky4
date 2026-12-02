@@ -618,6 +618,10 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
     // Controle de saúde das fontes consultadas (transparência na resposta do /radar/sincronizar)
     const fontesConsultadas = []
     const fontesFalhadas = []
+    // Alvos prioritários que a busca direta NÃO localizou no acervo do Senado (ex.: Resoluções
+    // do CGSN, que o endpoint de normas federais não cataloga) — reportados na resposta para
+    // transparência, sem caracterizar falha de fonte.
+    const alvosNaoLocalizados = []
 
     // Consulta HTTP com retry simples (3 tentativas) para tolerar falhas de rede transitórias
     const consultarComRetry = (url, timeoutSeg, tentativas, acceptHeader) => {
@@ -843,7 +847,12 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
           // IdentificacaoNorma/IdentificacaoMateria e a ementa pode vir como EmentaNorma.
           const idNorma = fN.IdentificacaoNorma || fN.IdentificacaoMateria || {}
           const siglaN = String(
-            idNorma.Sigla || fN.Sigla || fN.SiglaSubtipoMateria || fN.SiglaTipoNorma || fN.Tipo || '',
+            idNorma.Sigla ||
+              fN.Sigla ||
+              fN.SiglaSubtipoMateria ||
+              fN.SiglaTipoNorma ||
+              fN.Tipo ||
+              '',
           ).trim()
           const numeroN = String(
             idNorma.Numero || fN.Numero || fN.NumeroMateria || fN.NumeroNorma || '',
@@ -916,8 +925,18 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
             // O número+ano pode devolver outros tipos com o mesmo número (ex.: DLG 239 de
             // radiodifusão): a pertinência temática decide o que entra.
             const textoAlvo = nAlvo.sigla + ' ' + nAlvo.numero + ' ' + nAlvo.ementa
-            if (!pertinenteNormaTexto(textoAlvo, normalizarSiglaNorma(nAlvo.sigla), nAlvo.numero, nAlvo.ano)) continue
-            if (!registrosNormas.some((x) => x.sigla === nAlvo.sigla && x.numero === nAlvo.numero)) {
+            if (
+              !pertinenteNormaTexto(
+                textoAlvo,
+                normalizarSiglaNorma(nAlvo.sigla),
+                nAlvo.numero,
+                nAlvo.ano,
+              )
+            )
+              continue
+            if (
+              !registrosNormas.some((x) => x.sigla === nAlvo.sigla && x.numero === nAlvo.numero)
+            ) {
               registrosNormas.push(nAlvo)
               adicionouAlvo = true
             }
@@ -932,58 +951,33 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
             errAlvo,
           )
         }
-        if (adicionouAlvo || registrosNormas.some((n) => casaComAlvoPrioritario(normalizarSiglaNorma(n.sigla), n.numero, n.ano))) {
+        if (
+          adicionouAlvo ||
+          registrosNormas.some((n) =>
+            casaComAlvoPrioritario(normalizarSiglaNorma(n.sigla), n.numero, n.ano),
+          )
+        ) {
           buscouDiretaSenado = true
+        } else {
+          alvosNaoLocalizados.push(alvoA.rotulo + ' nº ' + alvoA.numero + '/' + alvoA.ano)
+          console.log(
+            '[Radar Tributário] Alvo prioritário ' +
+              alvoA.rotulo +
+              ' nº ' +
+              alvoA.numero +
+              '/' +
+              alvoA.ano +
+              ' não localizado no acervo do Senado (consulta direta numero+ano sem registros pertinentes).',
+          )
         }
       }
 
-      // Complemento: se algum alvo prioritário NÃO veio na busca direta, tenta a listagem
-      // anual (pesada; pode trazer LC/LEI/RES adicionais pertinentes). Se todos os alvos já
-      // vieram, não gastamos tempo com a listagem instável.
-      if (
-        alvosPrioritariosSenado.some(
-          (a) =>
-            !registrosNormas.some((n) =>
-              casaComAlvoPrioritario(normalizarSiglaNorma(n.sigla), n.numero, n.ano),
-            ),
-        )
-      ) {
-        const urlsListaNormas = [
-          'https://legis.senado.leg.br/dadosabertos/legislacao/lista?sigla=LC&ano=2026&formato=json',
-          'https://legis.senado.leg.br/dadosabertos/legislacao/lista?tipo=LC&ano=2026&formato=json',
-          'https://legis.senado.leg.br/dadosabertos/legislacao/lista?ano=2026&formato=json',
-        ]
-        for (let vIdx = 0; vIdx < urlsListaNormas.length; vIdx++) {
-          const antesLista = registrosNormas.length
-          try {
-            const resNormas = consultarComRetry(urlsListaNormas[vIdx], 45, 4)
-            const dataNormas = JSON.parse(String(resNormas.raw || '{}'))
-            const arrNormas = extrairNormasSenado(dataNormas)
-            for (let nIdx = 0; nIdx < arrNormas.length; nIdx++) {
-              const itemN = arrNormas[nIdx]
-              if (!itemN || typeof itemN !== 'object') continue
-              if (
-                itemN.sigla &&
-                !registrosNormas.some((x) => x.sigla === itemN.sigla && x.numero === itemN.numero)
-              ) {
-                registrosNormas.push(itemN)
-              }
-            }
-          } catch (errNormasTipo) {
-            console.log(
-              '[Radar Tributário] Aviso: listagem de normas do Senado falhou (' +
-                urlsListaNormas[vIdx] +
-                '):',
-              errNormasTipo,
-            )
-          }
-          if (registrosNormas.length > antesLista) break
-        }
-      }
+      // A listagem anual pesada do endpoint foi aposentada: com alvos não catalogados pelo
+      // acervo (ex.: Resolução CGSN 196/2026), ela seria tentada em TODA varredura e estoura
+      // timeout com frequência. A busca direta por numero+ano é a única via do Senado.
 
       // A fonte Senado conta como consultada quando a busca direta por alvo funcionou
-      // (buscouDiretaSenado) OU quando restou algum registro normativo — mesmo que a
-      // listagem complementar tenha falhado.
+      // (buscouDiretaSenado) OU quando restou algum registro normativo.
       if (registrosNormas.length > 0 || buscouDiretaSenado) {
         fontesConsultadas.push('API de Normas do Senado')
       } else {
@@ -1441,143 +1435,13 @@ routerAdd('POST', '/backend/v1/radar/sincronizar', (e) => {
       emailsEnviados,
       fontes_consultadas: fontesConsultadas,
       fontes_falhadas: fontesFalhadas,
+      alvos_nao_localizados: alvosNaoLocalizados,
       mensagem: 'Varredura e sincronização de alíquotas oficiais concluídas com sucesso.',
     })
   } catch (err) {
     console.log('Erro na sincronização do radar:', err)
     return e.json(500, { erro: 'Falha ao sincronizar parâmetros tributários' })
   }
-})
-
-// TEMPORÁRIO (validação de runtime): dispara o POST /radar/sincronizar REAL
-// (mesmo código que o botão "Forçar varredura" da /legislacao executa) via cron one-shot,
-// porque a varredura completa (com retries da Câmara) demora mais que o timeout de um
-// pedido HTTP síncrono. O job roda uma única vez e se auto-remove. REMOVER após a validação.
-routerAdd('GET', '/backend/v1/radar/diag-senado', (e) => {
-  try {
-    cronAdd('radar-diag-once', '* * * * *', () => {
-      // Auto-remove na primeira execução para nunca rodar duas vezes
-      try {
-        cronRemove('radar-diag-once')
-      } catch (_) {}
-      console.log('[Radar Diag] Job one-shot iniciado.')
-      executarDiagSenado()
-      console.log('[Radar Diag] Job one-shot finalizado.')
-    })
-  } catch (errCron) {
-    return e.json(500, { erro: String(errCron) })
-  }
-  return e.json(200, { agendado: true, job: 'radar-diag-once' })
-})
-
-const executarDiagSenado = () => {
-  // 1. Cleanup dos registros de diagnóstico da sonda (Sonda LC239 diag) — apaga TUDO que
-  // corresponde, em lotes de 100, até a coleção não ter mais nenhum registro de teste.
-  let removidas = 0
-  try {
-    for (let rodada = 0; rodada < 50; rodada++) {
-      let sonda = []
-      try {
-        sonda = $app.findRecordsByFilter(
-          'notificacoes_tributarias',
-          'titulo ~ "SONDA LC239 diag" || fonte = "Sonda LC239 diag" || titulo ~ "Sonda LC239 diag"',
-          '-created',
-          100,
-        )
-      } catch (_) {
-        break
-      }
-      if (!sonda || sonda.length === 0) break
-      for (let iS = 0; iS < sonda.length; iS++) {
-        try {
-          $app.delete(sonda[iS])
-          removidas++
-        } catch (_) {}
-      }
-    }
-  } catch (_) {}
-
-  // 2. Dispara a varredura REAL (POST interno ao próprio endpoint do Radar)
-  const base = 'https://contabilidade-50-81b74.shrd03.internal.goskip.dev'
-  let resposta = null
-  let bruto = ''
-  try {
-    const resSync = $http.send({
-      url: base + '/backend/v1/radar/sincronizar',
-      method: 'POST',
-      timeout: 120,
-      headers: { Accept: 'application/json', 'User-Agent': 'Contabilidade50-RadarDiag/1.0' },
-    })
-    bruto = String(resSync.raw || '')
-  } catch (errDiag) {
-    bruto = 'ERRO: ' + String(errDiag)
-  }
-  try {
-    resposta = JSON.parse(bruto)
-  } catch (_) {
-    resposta = bruto.slice(0, 4000)
-  }
-
-  // 3. Estado das notificações da LC 239 após a varredura (prova de detecção e dedupe)
-  let contagem239 = 0
-  try {
-    contagem239 = $app.countRecords(
-      'notificacoes_tributarias',
-      'titulo ~ "239" && fonte = "API de Normas do Senado"',
-    )
-  } catch (_) {}
-  let contagemCgsn = 0
-  try {
-    contagemCgsn = $app.countRecords(
-      'notificacoes_tributarias',
-      'titulo ~ "196" && fonte = "API de Normas do Senado"',
-    )
-  } catch (_) {}
-
-  // 4. SEGUNDA varredura real — deve ser no-op (dedupe): nenhum registro novo
-  let resposta2 = null
-  try {
-    const resSync2 = $http.send({
-      url: base + '/backend/v1/radar/sincronizar',
-      method: 'POST',
-      timeout: 120,
-      headers: { Accept: 'application/json', 'User-Agent': 'Contabilidade50-RadarDiag/1.0' },
-    })
-    resposta2 = JSON.parse(String(resSync2.raw || '{}'))
-  } catch (errDiag2) {
-    resposta2 = { erro: String(errDiag2) }
-  }
-
-  // 5. Contagens APÓS a 2ª varredura (devem ser iguais às da 1ª — dedupe comprovado)
-  let contagem239Depois = 0
-  try {
-    contagem239Depois = $app.countRecords(
-      'notificacoes_tributarias',
-      'titulo ~ "239" && fonte = "API de Normas do Senado"',
-    )
-  } catch (_) {}
-  let contagemCgsnDepois = 0
-  try {
-    contagemCgsnDepois = $app.countRecords(
-      'notificacoes_tributarias',
-      'titulo ~ "196" && fonte = "API de Normas do Senado"',
-    )
-  } catch (_) {}
-  let totalDepois = 0
-  try {
-    totalDepois = $app.countRecords('notificacoes_tributarias', '')
-  } catch (_) {}
-
-  return e.json(200, {
-    varredura1: resposta,
-    varredura2: resposta2,
-    notificacoesLC239: contagem239,
-    notificacoesLC239Depois: contagem239Depois,
-    notificacoesCgsn196: contagemCgsn,
-    notificacoesCgsn196Depois: contagemCgsnDepois,
-    totalNotificacoesApos: totalDepois,
-    registrosSondaRemovidos: removidas,
-  })
 })
 
 // 3. ENDPOINT DE BUSCA DE LEGISLAÇÃO TRIBUTÁRIA

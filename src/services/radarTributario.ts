@@ -285,6 +285,7 @@ export async function dispararVarreduraRadar(): Promise<{
   mensagem?: string
   fontes_consultadas?: string[]
   fontes_falhadas?: string[]
+  alvos_nao_localizados?: string[]
 }> {
   try {
     const res = await pb.send<{
@@ -293,6 +294,7 @@ export async function dispararVarreduraRadar(): Promise<{
       mensagem?: string
       fontes_consultadas?: string[]
       fontes_falhadas?: string[]
+      alvos_nao_localizados?: string[]
     }>('/backend/v1/radar/sincronizar', { method: 'POST' })
     return res
   } catch (err) {

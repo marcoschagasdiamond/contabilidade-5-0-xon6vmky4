@@ -123,6 +123,10 @@ export default function Legislacao() {
       const res = await dispararVarreduraRadar()
       if (res.sucesso) {
         const falhadas = res.fontes_falhadas || []
+        const alvosNaoLocalizados = res.alvos_nao_localizados || []
+        const avisoAlvos = alvosNaoLocalizados.length
+          ? ` Não localizado(s) no acervo do Senado (sem catalogação): ${alvosNaoLocalizados.join(', ')}.`
+          : ''
         if (falhadas.length > 0) {
           const totalFontes = (res.fontes_consultadas?.length || 0) + falhadas.length
           const consultadas = totalFontes - falhadas.length
@@ -131,12 +135,12 @@ export default function Legislacao() {
             title: 'Sincronização concluída com ressalvas',
             description: `Consultadas ${consultadas} de ${totalFontes} fontes — ${falhadas.join(
               ' e ',
-            )} indisponível(is). ${res.novosEncontrados || 0} novo(s) parâmetro(s) processados.`,
+            )} indisponível(is). ${res.novosEncontrados || 0} novo(s) parâmetro(s) processados.${avisoAlvos}`,
           })
         } else {
           toast({
             title: 'Varredura Concluída',
-            description: `Fontes oficiais consultadas. ${res.novosEncontrados || 0} novo(s) parâmetro(s) processados.`,
+            description: `Fontes oficiais consultadas. ${res.novosEncontrados || 0} novo(s) parâmetro(s) processados.${avisoAlvos}`,
           })
         }
         carregarDados()
