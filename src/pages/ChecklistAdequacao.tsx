@@ -16,13 +16,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { SelectAcaoChecklist } from '@/components/checklist/SelectAcaoChecklist'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 import { useClienteAtivo } from '@/context/ClienteAtivoContext'
@@ -338,61 +332,48 @@ export default function ChecklistAdequacao() {
         {/* seletor de empresa */}
         {!isEmpresario && (
           <div className="mb-6">
-            <Label htmlFor="seletor-empresa-checklist" className="mb-1 block text-sm font-medium">
-              Empresa
-            </Label>
-            <Select value={clienteAtivoId || undefined} onValueChange={trocarEmpresa}>
-              <SelectTrigger id="seletor-empresa-checklist" className="w-full sm:w-96">
-                <SelectValue placeholder="Selecione a empresa" />
-              </SelectTrigger>
-              <SelectContent>
-                {clientes.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.nome}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SelectAcaoChecklist
+              id="seletor-empresa-checklist"
+              label="Empresa"
+              value={clienteAtivoId || ''}
+              options={clientes.map((c) => ({ value: c.id, label: c.nome }))}
+              onChange={trocarEmpresa}
+              className="w-full sm:w-96"
+            />
           </div>
         )}
 
         {/* filtros */}
         <div className="mb-6 flex flex-wrap items-end gap-4">
           <div>
-            <Label htmlFor="filtro-criticidade" className="mb-1 block text-sm font-medium">
-              Criticidade
-            </Label>
-            <Select value={filtroCriticidade} onValueChange={setFiltroCriticidade}>
-              <SelectTrigger
-                id="filtro-criticidade"
-                className="w-44"
-                aria-label="Filtrar por criticidade"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todas">Todas</SelectItem>
-                <SelectItem value="Crítica">Crítica</SelectItem>
-                <SelectItem value="Alta">Alta</SelectItem>
-                <SelectItem value="Média">Média</SelectItem>
-              </SelectContent>
-            </Select>
+            <SelectAcaoChecklist
+              id="filtro-criticidade"
+              label="Criticidade"
+              value={filtroCriticidade}
+              options={[
+                { value: 'todas', label: 'Todas' },
+                { value: 'Crítica', label: 'Crítica' },
+                { value: 'Alta', label: 'Alta' },
+                { value: 'Média', label: 'Média' },
+              ]}
+              onChange={setFiltroCriticidade}
+              className="w-44"
+            />
           </div>
           <div>
-            <Label htmlFor="filtro-status" className="mb-1 block text-sm font-medium">
-              Status
-            </Label>
-            <Select value={filtroStatus} onValueChange={setFiltroStatus}>
-              <SelectTrigger id="filtro-status" className="w-44" aria-label="Filtrar por status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos</SelectItem>
-                <SelectItem value="pendente">Pendente</SelectItem>
-                <SelectItem value="em_andamento">Em andamento</SelectItem>
-                <SelectItem value="concluido">Concluído</SelectItem>
-              </SelectContent>
-            </Select>
+            <SelectAcaoChecklist
+              id="filtro-status"
+              label="Status"
+              value={filtroStatus}
+              options={[
+                { value: 'todos', label: 'Todos' },
+                { value: 'pendente', label: 'Pendente' },
+                { value: 'em_andamento', label: 'Em andamento' },
+                { value: 'concluido', label: 'Concluído' },
+              ]}
+              onChange={setFiltroStatus}
+              className="w-44"
+            />
           </div>
           {(filtroCriticidade !== 'todas' || filtroStatus !== 'todos') && (
             <Button
