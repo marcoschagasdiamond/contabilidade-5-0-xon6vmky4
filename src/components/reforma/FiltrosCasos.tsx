@@ -11,6 +11,9 @@ export interface OpcoesFiltros {
   blocos: string[]
 }
 
+/** Valor que representa "sem filtro" (Todos) em qualquer um dos 5 filtros. */
+export const VALOR_TODOS = '__todos__'
+
 interface Props {
   busca: string
   onBusca: (v: string) => void
@@ -88,7 +91,10 @@ export default function FiltrosCasos({
               value={regime}
               onChange={onRegime}
               placeholder="Regime do contribuinte"
-              options={opcoes.regimes.map((r) => ({ value: r, label: r }))}
+              options={[
+                { value: VALOR_TODOS, label: 'Todos' },
+                ...opcoes.regimes.map((r) => ({ value: r, label: r })),
+              ]}
             />
           </div>
 
@@ -101,7 +107,10 @@ export default function FiltrosCasos({
               value={setor}
               onChange={onSetor}
               placeholder="Setor"
-              options={opcoes.setores.map((s) => ({ value: s, label: s }))}
+              options={[
+                { value: VALOR_TODOS, label: 'Todos' },
+                ...opcoes.setores.map((s) => ({ value: s, label: s })),
+              ]}
             />
           </div>
 
@@ -114,7 +123,10 @@ export default function FiltrosCasos({
               value={bloco}
               onChange={onBloco}
               placeholder="Bloco temático"
-              options={opcoes.blocos.map((b) => ({ value: b, label: b }))}
+              options={[
+                { value: VALOR_TODOS, label: 'Todos' },
+                ...opcoes.blocos.map((b) => ({ value: b, label: b })),
+              ]}
             />
           </div>
 
@@ -127,7 +139,10 @@ export default function FiltrosCasos({
               value={prioridade}
               onChange={onPrioridade}
               placeholder="Prioridade"
-              options={['P1', 'P2', 'P3'].map((p) => ({ value: p, label: p }))}
+              options={[
+                { value: VALOR_TODOS, label: 'Todos' },
+                ...['P1', 'P2', 'P3'].map((p) => ({ value: p, label: p })),
+              ]}
             />
           </div>
 
@@ -141,6 +156,7 @@ export default function FiltrosCasos({
               onChange={onImpacto}
               placeholder="Tipo de impacto"
               options={[
+                { value: VALOR_TODOS, label: 'Todos' },
                 { value: 'reducao', label: 'Redução de Carga' },
                 { value: 'aumento', label: 'Aumento de Carga' },
                 { value: 'misto', label: 'Impacto Misto' },
@@ -149,14 +165,18 @@ export default function FiltrosCasos({
           </div>
         </div>
 
-        {temFiltro && (
-          <div className="flex justify-end">
-            <Button variant="ghost" size="sm" onClick={onLimpar} className="text-slate-600">
-              <Filter className="w-3.5 h-3.5 mr-1.5" />
-              Limpar filtros
-            </Button>
-          </div>
-        )}
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onLimpar}
+            disabled={!temFiltro}
+            className="text-slate-600 disabled:text-slate-400 disabled:opacity-60"
+          >
+            <Filter className="w-3.5 h-3.5 mr-1.5" />
+            Limpar filtros
+          </Button>
+        </div>
       </div>
     </Card>
   )

@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input'
 import { listarCasosReforma } from '@/services/casosReforma'
 import { notaAtualizacaoCaso } from '@/types/casoReforma'
 import type { CasoReforma, TipoImpacto } from '@/types/casoReforma'
-import FiltrosCasos from '@/components/reforma/FiltrosCasos'
+import FiltrosCasos, { VALOR_TODOS } from '@/components/reforma/FiltrosCasos'
 import DetalheCasoModal from '@/components/reforma/DetalheCasoModal'
 import { rotuloTipoImpacto, corPrioridade } from '@/lib/casosReformaVisual'
 
@@ -32,11 +32,11 @@ export default function CasosPraticosReforma() {
   const [erro, setErro] = useState('')
   const [selecionado, setSelecionado] = useState<CasoReforma | null>(null)
   const [busca, setBusca] = useState('')
-  const [filtroRegime, setFiltroRegime] = useState('')
-  const [filtroSetor, setFiltroSetor] = useState('')
-  const [filtroBloco, setFiltroBloco] = useState('')
-  const [filtroPrioridade, setFiltroPrioridade] = useState('')
-  const [filtroImpacto, setFiltroImpacto] = useState('')
+  const [filtroRegime, setFiltroRegime] = useState(VALOR_TODOS)
+  const [filtroSetor, setFiltroSetor] = useState(VALOR_TODOS)
+  const [filtroBloco, setFiltroBloco] = useState(VALOR_TODOS)
+  const [filtroPrioridade, setFiltroPrioridade] = useState(VALOR_TODOS)
+  const [filtroImpacto, setFiltroImpacto] = useState(VALOR_TODOS)
 
   useEffect(() => {
     document.title = 'Casos Práticos — Reforma Tributária'
@@ -76,11 +76,12 @@ export default function CasosPraticosReforma() {
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
     return casos.filter((c) => {
-      if (filtroRegime && c.regime_contribuinte !== filtroRegime) return false
-      if (filtroSetor && c.setor !== filtroSetor) return false
-      if (filtroBloco && c.bloco_tematico !== filtroBloco) return false
-      if (filtroPrioridade && c.prioridade !== filtroPrioridade) return false
-      if (filtroImpacto && (c.tipo_impacto || 'misto') !== filtroImpacto) return false
+      if (filtroRegime !== VALOR_TODOS && c.regime_contribuinte !== filtroRegime) return false
+      if (filtroSetor !== VALOR_TODOS && c.setor !== filtroSetor) return false
+      if (filtroBloco !== VALOR_TODOS && c.bloco_tematico !== filtroBloco) return false
+      if (filtroPrioridade !== VALOR_TODOS && c.prioridade !== filtroPrioridade) return false
+      if (filtroImpacto !== VALOR_TODOS && (c.tipo_impacto || 'misto') !== filtroImpacto)
+        return false
       if (termo) {
         const texto = `${c.titulo} ${c.situacao} ${c.questao_central} ${c.id_caso}`.toLowerCase()
         if (!texto.includes(termo)) return false
@@ -91,20 +92,20 @@ export default function CasosPraticosReforma() {
 
   function limparFiltros() {
     setBusca('')
-    setFiltroRegime('')
-    setFiltroSetor('')
-    setFiltroBloco('')
-    setFiltroPrioridade('')
-    setFiltroImpacto('')
+    setFiltroRegime(VALOR_TODOS)
+    setFiltroSetor(VALOR_TODOS)
+    setFiltroBloco(VALOR_TODOS)
+    setFiltroPrioridade(VALOR_TODOS)
+    setFiltroImpacto(VALOR_TODOS)
   }
 
   const temFiltro =
     !!busca ||
-    !!filtroRegime ||
-    !!filtroSetor ||
-    !!filtroBloco ||
-    !!filtroPrioridade ||
-    !!filtroImpacto
+    filtroRegime !== VALOR_TODOS ||
+    filtroSetor !== VALOR_TODOS ||
+    filtroBloco !== VALOR_TODOS ||
+    filtroPrioridade !== VALOR_TODOS ||
+    filtroImpacto !== VALOR_TODOS
 
   if (carregando) {
     return (

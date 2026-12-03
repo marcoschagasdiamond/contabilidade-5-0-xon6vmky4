@@ -134,4 +134,68 @@ describe('CasosPraticosReforma', () => {
     })
     expect(screen.getByText('Qual é a questão?')).toBeDefined()
   })
+
+  it('estado inicial mostra opção Todos em cada um dos 5 filtros', async () => {
+    renderizar()
+    await waitFor(() => screen.getByText(/3 de 3 casos/i))
+    for (const rotulo of [
+      'Filtrar por regime do contribuinte',
+      'Filtrar por setor',
+      'Filtrar por bloco temático',
+      'Filtrar por prioridade',
+      'Filtrar por tipo de impacto',
+    ]) {
+      const select = screen.getByLabelText(rotulo)
+      fireEvent.click(select)
+      const opt = await screen.findByRole('option', { name: 'Todos' })
+      expect(opt).toBeDefined()
+      fireEvent.keyDown(document, { key: 'Escape' })
+    }
+  })
+
+  it('voltar a "Todos" no filtro de prioridade restaura os casos', async () => {
+    renderizar()
+    await waitFor(() => screen.getByText(/3 de 3 casos/i))
+    const select = screen.getByLabelText('Filtrar por prioridade')
+    fireEvent.click(select)
+    fireEvent.click(await screen.findByRole('option', { name: 'P1' }))
+    expect(screen.getByText(/1 de 3 casos/i)).toBeDefined()
+    fireEvent.click(select)
+    fireEvent.click(await screen.findByRole('option', { name: 'Todos' }))
+    expect(screen.getByText(/3 de 3 casos/i)).toBeDefined()
+    expect(screen.getByText(/DIFAL do Simples Nacional/i)).toBeDefined()
+  })
+
+  it('botão Limpar filtros zera os 5 filtros e a busca de uma vez', async () => {
+    renderizar()
+    await waitFor(() => screen.getByText(/3 de 3 casos/i))
+    // Filtra por P1 e busca por texto ao mesmo tempo
+    const select = screen.getByLabelText('Filtrar por prioridade')
+    fireEvent.click(select)
+    fireEvent.click(await screen.findByRole('option', { name: 'P1' }))
+    const busca = screen.getByLabelText('Buscar casos')
+    fireEvent.change(busca, { target: { value: 'PERSE' } })
+    expect(screen.getByText(/1 de 3 casos/i)).toBeDefined()
+    expect(screen.getByText(/Benefício PERSE encerrado/i)).toBeDefined()
+
+    const botao = screen.getByRole('button', { name: /limpar filtros/i })
+    expect(botao.getAttribute('disabled')).toBeNull() // visível e habilitado
+    fireEvent.click(botao)
+
+    // Contador volta ao total e busca textual limpa
+    expect(screen.getByText(/3 de 3 casos/i)).toBeDefined()
+    expect(screen.getAllByText(/DIFAL do Simples Nacional/i).length).toBeGreaterThan(0)
+    expect((busca as HTMLInputElement).value).toBe('')
+    // Todos os 5 selects voltam a mostrar "Todos"
+    for (const rotulo of [
+      'Filtrar por regime do contribuinte',
+      'Filtrar por setor',
+      'Filtrar por bloco temático',
+      'Filtrar por prioridade',
+      'Filtrar por tipo de impacto',
+    ]) {
+      expect(screen.getByLabelText(rotulo).textContent).toContain('Todos')
+    }
+    expect(botao.getAttribute('disabled')).not.toBeNull() // desabilitado de novo
+  })
 })
