@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T12:06:57.403Z",
+  "generatedAt": "2026-12-03T18:32:01.354Z",
   "collections": [
     {
       "name": "users",
@@ -3930,6 +3930,162 @@
       "indexes": [
         "CREATE UNIQUE INDEX idx_checklist_instancia ON checklist_itens (subsecao, descricao, empresa)",
         "CREATE INDEX idx_checklist_empresa ON checklist_itens (empresa)"
+      ]
+    },
+    {
+      "name": "casos_reforma",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "update": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')"
+      },
+      "fields": [
+        {
+          "name": "id_caso",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "bloco_tematico",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tributos_afetados",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipo_operacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "regime_contribuinte",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "setor",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "situacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "questao_central",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tratamento_entendimento",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "fundamentacao_normativa",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "impacto",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["Alto", "Médio", "Baixo"]
+        },
+        {
+          "name": "risco",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["Alto", "Médio", "Baixo"]
+        },
+        {
+          "name": "esforco",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["Alto", "Médio", "Baixo"]
+        },
+        {
+          "name": "prioridade",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "acao_necessaria",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "area_responsavel",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "prazo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacoes_lacunas",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "data_importacao",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_casos_reforma_id_caso ON casos_reforma (id_caso)",
+        "CREATE INDEX idx_casos_reforma_setor ON casos_reforma (setor)",
+        "CREATE INDEX idx_casos_reforma_bloco ON casos_reforma (bloco_tematico)"
       ]
     }
   ]

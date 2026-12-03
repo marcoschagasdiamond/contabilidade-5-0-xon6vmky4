@@ -80,6 +80,8 @@ import SubpagePainelCarteira from './pages/reforma/SubpagePainelCarteira'
 import SubpageSplitPayment from './pages/reforma/SubpageSplitPayment'
 import SubpageReformaNaPratica from './pages/reforma/SubpageReformaNaPratica'
 import SubpageGlossarioFontes from './pages/reforma/SubpageGlossarioFontes'
+import CasosPraticosReforma from './pages/reforma/CasosPraticosReforma'
+import ImportadorCasosReforma from './pages/reforma/ImportadorCasosReforma'
 
 // Guarda de rota autenticada (exige usuário logado e não renderiza nada do conteúdo antes da validação)
 function RotaAutenticada({ children }: { children: React.ReactNode }) {
@@ -335,6 +337,25 @@ const App = () => (
                   element={
                     <RotaAutenticada>
                       <ChecklistAdequacao />
+                    </RotaAutenticada>
+                  }
+                />
+                {/* Base de Casos Práticos da Reforma Tributária (coleção casos_reforma,
+                    importada pelo usuário; consulta com filtros combináveis + selos de
+                    atualização). Mesmo padrão de acesso das demais telas da reforma. */}
+                <Route
+                  path="/reforma-tributaria/casos"
+                  element={
+                    <RotaAutenticada>
+                      <CasosPraticosReforma />
+                    </RotaAutenticada>
+                  }
+                />
+                <Route
+                  path="/reforma-tributaria/casos/importar"
+                  element={
+                    <RotaAutenticada>
+                      <ImportadorCasosReforma />
                     </RotaAutenticada>
                   }
                 />
