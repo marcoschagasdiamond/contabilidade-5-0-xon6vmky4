@@ -118,7 +118,12 @@ export default function ChecklistAdequacao() {
   const navigate = useNavigate()
   const { toast } = useToast()
   const { nivelAcesso } = useAuth()
-  const { clientes, clienteAtivoId, selecionarClienteAtivo } = useClienteAtivo()
+  const {
+    clientes,
+    clienteAtivoId,
+    carregando: carregandoClientes,
+    selecionarClienteAtivo,
+  } = useClienteAtivo()
 
   const [itens, setItens] = useState<ChecklistItem[]>([])
   const [carregando, setCarregando] = useState(true)
@@ -339,6 +344,11 @@ export default function ChecklistAdequacao() {
               options={clientes.map((c) => ({ value: c.id, label: c.nome }))}
               onChange={trocarEmpresa}
               className="w-full sm:w-96"
+              mensagemVazia={
+                carregandoClientes
+                  ? 'Carregando empresas da carteira…'
+                  : 'Nenhuma empresa na carteira — cadastre um cliente para filtrar.'
+              }
             />
           </div>
         )}

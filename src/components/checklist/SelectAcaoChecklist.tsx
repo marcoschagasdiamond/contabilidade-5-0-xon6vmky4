@@ -16,6 +16,8 @@ interface SelectAcaoChecklistProps {
   onChange: (value: string) => void
   className?: string
   placeholder?: string
+  /** Mensagem exibida quando a lista de opções chega vazia (ex.: sem empresas na carteira). */
+  mensagemVazia?: string
 }
 
 /**
@@ -35,6 +37,7 @@ export function SelectAcaoChecklist({
   onChange,
   className,
   placeholder = 'Selecione',
+  mensagemVazia = 'Nenhuma opção disponível',
 }: SelectAcaoChecklistProps) {
   const [aberto, setAberto] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -101,6 +104,11 @@ export function SelectAcaoChecklist({
           aria-label={label || rotulo}
           className="absolute z-50 mt-1 max-h-64 w-full min-w-[8rem] overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
         >
+          {options.length === 0 && (
+            <li className="px-2 py-3 text-sm text-muted-foreground" aria-live="polite">
+              {mensagemVazia}
+            </li>
+          )}
           {options.map((o) => (
             <li key={o.value}>
               <button
