@@ -13,7 +13,11 @@ import {
   Building2,
 } from 'lucide-react'
 import { useAuth, type PerfilUsuario } from '@/context/AuthContext'
-import { validarTokenConvite, aceitarConviteCliente } from '@/services/planos'
+import {
+  validarTokenConvite,
+  aceitarConviteCliente,
+  type ConviteValidacaoMinima,
+} from '@/services/planos'
 
 export default function Cadastro() {
   const CHAVE_RASCUNHO = 'contabilidade50_rascunho_dados_empresa'
@@ -53,16 +57,10 @@ export default function Cadastro() {
   const [isLoading, setIsLoading] = useState(false)
 
   // Estado do convite recebido via URL (?convite=TOKEN)
-  const [dadosConvite, setDadosConvite] = useState<{
-    id: string
-    email: string
-    cliente_id?: string
-    cliente_nome?: string
-    status: string
-    analista_id: string
-    analista_nome: string
-    nivel_convite?: 'admin' | 'analista' | 'empresario'
-  } | null>(null)
+  // [SEGURANÇA] recebe apenas o mínimo devolvido pela rota pública de validação
+  // (validade + nome da empresa/analista + rótulo do nível), nunca o registro.
+  const [dadosConvite, setDadosConvite] = useState<ConviteValidacaoMinima | null>(null)
+  const [conviteInvalido, setConviteInvalido] = useState(false)
   const [validandoConvite, setValidandoConvite] = useState(false)
 
   const { signup, isAuthenticated } = useAuth()
@@ -94,25 +92,30 @@ export default function Cadastro() {
   const emailParam = searchParams.get('email')
   const nivelParam = searchParams.get('nivel')
 
-  // Se houver token de convite na URL, valida no backend e pré-configura o perfil correto
+  // Se houver token de convite na URL, valida no backend (rota pública, dados
+  // mínimos) e pré-configura o perfil correto conforme o nível do convite
   React.useEffect(() => {
     if (tokenConvite) {
       setValidandoConvite(true)
+      setConviteInvalido(false)
       validarTokenConvite(tokenConvite)
         .then((dados) => {
-          if (dados) {
+          if (dados && dados.valido) {
             setDadosConvite(dados)
-            const nivelEfetivo = dados.nivel_convite || nivelParam
-            if (nivelEfetivo === 'admin' || nivelEfetivo === 'analista') {
-              setPerfil('contador')
-            } else {
-              setPerfil('empresario')
-            }
-            if (dados.email) {
-              setEmail(dados.email)
-            }
+            const nivelEfetivo = dados.nivel_rotulo || ''
+            // Rótulo devolvido pela rota: Administrador / Analista & Parceiro / Empresário
+            const nivelParamEfetivo = (nivelParam || '').toLowerCase()
+            const nivelAdminOuAnalista =
+              nivelParamEfetivo === 'admin' ||
+              nivelParamEfetivo === 'analista' ||
+              nivelEfetivo === 'Administrador' ||
+              nivelEfetivo === 'Analista & Parceiro'
+            setPerfil(nivelAdminOuAnalista ? 'contador' : 'empresario')
+          } else {
+            setConviteInvalido(true)
           }
         })
+        .catch(() => setConviteInvalido(true))
         .finally(() => {
           setValidandoConvite(false)
         })
@@ -161,13 +164,13 @@ export default function Cadastro() {
     setIsLoading(true)
 
     try {
-      // Determina perfil final conforme o convite
+      // Determina perfil final conforme o convite (rótulo devolvido pela rota pública)
       let perfilFinal: PerfilUsuario = perfil
-      if (dadosConvite?.nivel_convite) {
-        perfilFinal =
-          dadosConvite.nivel_convite === 'admin' || dadosConvite.nivel_convite === 'analista'
-            ? 'contador'
-            : 'empresario'
+      if (dadosConvite) {
+        const nivelAdminOuAnalista =
+          dadosConvite.nivel_rotulo === 'Administrador' ||
+          dadosConvite.nivel_rotulo === 'Analista & Parceiro'
+        perfilFinal = nivelAdminOuAnalista ? 'contador' : 'empresario'
       }
 
       await signup(nome, email, password, passwordConfirm, perfilFinal)
@@ -193,7 +196,7 @@ export default function Cadastro() {
       // Empresário vai direto para /minha-conta (NUNCA vê esse formulário)
       const target =
         destination ||
-        (dadosConvite?.nivel_convite === 'admin'
+        (dadosConvite?.nivel_rotulo === 'Administrador'
           ? '/admin'
           : perfilFinal === 'empresario'
             ? '/minha-conta'
@@ -232,6 +235,16 @@ export default function Cadastro() {
             </p>
           </div>
 
+          {/* Aviso: token presente, mas não validou */}
+          {tokenConvite && !validandoConvite && conviteInvalido && !dadosConvite && (
+            <div className="mb-6 p-4 bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                Este link de convite não está mais válido (já utilizado, cancelado ou expirado).
+                Você ainda pode criar sua conta normalmente.
+              </span>
+            </div>
+          )}
           {/* Alerta de Convite Válido (quando acessado via ?convite=...) */}
           {dadosConvite && (
             <div className="mb-6 p-4 bg-gradient-to-br from-[#07132B] to-[#0d2249] text-white rounded-2xl border border-[#D4AF37] shadow-md space-y-2 text-xs">
@@ -240,11 +253,12 @@ export default function Cadastro() {
                   Convite Oficial Diamond Group
                 </span>
                 <span className="text-[10px] font-bold bg-[#D4AF37] text-[#07132B] px-2 py-0.5 rounded uppercase">
-                  Nível {dadosConvite.nivel_convite || 'Empresário'}
+                  Nível {dadosConvite.nivel_rotulo || 'Empresário / Cliente'}
                 </span>
               </div>
               <p className="leading-relaxed text-slate-200">
-                Você foi convidado por <strong>{dadosConvite.analista_nome}</strong>
+                Você foi convidado por{' '}
+                <strong>{dadosConvite.analista_nome || 'Contabilidade 5.0'}</strong>
                 {dadosConvite.cliente_nome
                   ? ` para acessar os dados da empresa ${dadosConvite.cliente_nome}`
                   : ''}
@@ -252,14 +266,7 @@ export default function Cadastro() {
               </p>
               <div className="p-2.5 rounded-xl bg-white/10 border border-white/10 text-[11px] text-slate-300">
                 Sua conta será criada no nível{' '}
-                <strong>
-                  {dadosConvite.nivel_convite === 'admin'
-                    ? 'Administrador'
-                    : dadosConvite.nivel_convite === 'analista'
-                      ? 'Analista & Parceiro'
-                      : 'Empresário / Cliente'}
-                </strong>
-                .
+                <strong>{dadosConvite.nivel_rotulo || 'Empresário / Cliente'}</strong>.
               </div>
             </div>
           )}

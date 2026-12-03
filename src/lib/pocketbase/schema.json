@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T19:31:29.625Z",
+  "generatedAt": "2026-12-03T21:27:31.045Z",
   "collections": [
     {
       "name": "users",
@@ -1393,7 +1393,7 @@
       "type": "base",
       "apiRules": {
         "list": "@request.auth.id != '' && (analista_id = @request.auth.id || @request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'admin' || @request.auth.role = 'admin' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
-        "view": "",
+        "view": "@request.auth.id != '' && (analista_id = @request.auth.id || @request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'admin' || @request.auth.role = 'admin' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
         "create": "@request.auth.id != \"\"",
         "update": "@request.auth.id != '' && (analista_id = @request.auth.id || @request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'admin' || @request.auth.role = 'admin' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
         "delete": "@request.auth.id != '' && (analista_id = @request.auth.id || @request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'admin' || @request.auth.role = 'admin' || @request.auth.email = 'marcoschagasdiamond@icloud.com')"

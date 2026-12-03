@@ -318,8 +318,13 @@ routerAdd(
 )
 
 /**
- * 3) Validar token de convite
+ * 3) Validar token de convite (ROTA PÚBLICA — MÍNIMO DE DADOS)
  * GET /backend/v1/convites/validar/{token}
+ *
+ * [SEGURANÇA] Devolve APENAS o necessário para renderizar o link de convite:
+ * validade (válido/inválido/status) + nome da empresa e do analista convidador
+ * + nível resumido do convite. NÃO expõe: e-mail, WhatsApp, mensagem,
+ * token, IDs internos ou o registro completo (a coleção agora exige login).
  */
 routerAdd('GET', '/backend/v1/convites/validar/{token}', (e) => {
   try {
@@ -340,22 +345,27 @@ routerAdd('GET', '/backend/v1/convites/validar/{token}', (e) => {
       return e.notFoundError('Convite não encontrado ou token inválido.')
     }
 
-    const analistaId = record.getString('analista_id')
     let analistaNome = 'Contabilidade 5.0'
     try {
-      const analistaRecord = $app.findRecordById('_pb_users_auth_', analistaId)
+      const analistaRecord = $app.findRecordById('_pb_users_auth_', record.getString('analista_id'))
       analistaNome = analistaRecord.getString('name') || analistaNome
     } catch (_) {}
 
+    const nivel = record.getString('nivel_convite') || 'empresario'
+    const status = record.getString('status')
+
+    // Resposta mínima — nenhum outro campo do registro
     return e.json(200, {
-      id: record.id,
-      email: record.getString('email'),
-      cliente_id: record.getString('cliente_id'),
+      valido: status === 'pendente',
+      status: status,
       cliente_nome: record.getString('cliente_nome'),
-      status: record.getString('status'),
-      nivel_convite: record.getString('nivel_convite') || 'empresario',
-      analista_id: analistaId,
       analista_nome: analistaNome,
+      nivel_rotulo:
+        nivel === 'admin'
+          ? 'Administrador'
+          : nivel === 'analista'
+            ? 'Analista & Parceiro'
+            : 'Empresário / Cliente',
     })
   } catch (err) {
     return e.json(500, { error: 'Erro ao validar convite.' })

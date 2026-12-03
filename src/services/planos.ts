@@ -228,23 +228,30 @@ export async function listarConvitesAnalista(clienteId?: string): Promise<Convit
 }
 
 /**
- * Valida um token de convite na tela de cadastro
+ * [SEGURANÇA] Valida um token de convite na tela de cadastro (rota pública dedicada).
+ *
+ * A rota /backend/v1/convites/validar/{token} devolve APENAS o mínimo para
+ * renderizar o link de convite (validade + nome da empresa/analista + rótulo
+ * do nível) — sem e-mail, WhatsApp, mensagem, token, IDs ou registro completo,
+ * pois a coleção convites_clientes agora exige login para view/list.
  */
-export async function validarTokenConvite(token: string): Promise<{
-  id: string
-  email: string
-  cliente_id?: string
-  cliente_nome?: string
+export interface ConviteValidacaoMinima {
+  valido: boolean
   status: string
-  analista_id: string
-  analista_nome: string
-  nivel_convite?: 'admin' | 'analista' | 'empresario'
-} | null> {
+  cliente_nome?: string
+  analista_nome?: string
+  nivel_rotulo?: string
+}
+
+export async function validarTokenConvite(token: string): Promise<ConviteValidacaoMinima | null> {
   try {
-    const res = await pb.send(`/backend/v1/convites/validar/${encodeURIComponent(token)}`, {
-      method: 'GET',
-    })
-    return res
+    const res = await pb.send<ConviteValidacaoMinima>(
+      `/backend/v1/convites/validar/${encodeURIComponent(token)}`,
+      {
+        method: 'GET',
+      },
+    )
+    return res ?? null
   } catch (err) {
     console.warn('Token de convite inválido ou expirado:', err)
     return null
