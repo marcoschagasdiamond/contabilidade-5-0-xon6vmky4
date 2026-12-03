@@ -31,6 +31,8 @@ export interface ChecklistItem {
   data_conclusao?: string
   observacao?: string
   evidencia?: string
+  /** Nome do arquivo anexado no storage do PocketBase (string vazia = sem anexo). */
+  evidencia_arquivo?: string
   created?: string
   updated?: string
 }
@@ -51,6 +53,7 @@ const CAMPOS = [
   'data_conclusao',
   'observacao',
   'evidencia',
+  'evidencia_arquivo',
   'created',
   'updated',
 ].join(',')
@@ -71,6 +74,9 @@ function paraItem(rec: RecordModel): ChecklistItem {
     data_conclusao: r.data_conclusao || '',
     observacao: r.observacao || '',
     evidencia: r.evidencia || '',
+    evidencia_arquivo: Array.isArray(r.evidencia_arquivo)
+      ? r.evidencia_arquivo[0] || ''
+      : r.evidencia_arquivo || '',
     created: r.created,
     updated: r.updated,
   }
@@ -234,4 +240,96 @@ export async function progressoPorEmpresas(
     }),
   )
   return saida
+}
+
+// ---------------------------------------------------------------------------
+// Fase 2 — evidência em arquivo (PDF/JPG/PNG até 10MB)
+// ---------------------------------------------------------------------------
+
+export const EVIDENCIA_TAMANHO_MAX = 10 * 1024 * 1024 // 10MB
+export const EVIDENCIA_MIMES_ACEITOS = ['application/pdf', 'image/jpeg', 'image/png'] as const
+
+const EXTENSAO_POR_MIME: Record<string, string> = {
+  'application/pdf': '.pdf',
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+}
+
+export interface ValidacaoArquivo {
+  ok: boolean
+  erro?: string
+}
+
+/** Valida tipo (PDF/JPG/PNG) e tamanho (10MB) antes do upload — mensagem clara. */
+export function validarArquivoEvidencia(file: File): ValidacaoArquivo {
+  const tipo = (file.type || '').toLowerCase()
+  if (!EVIDENCIA_MIMES_ACEITOS.includes(tipo as any)) {
+    return {
+      ok: false,
+      erro:
+        'Formato não permitido. Envie um arquivo PDF, JPG ou PNG' +
+        (tipo ? ` (recebido: ${tipo})` : '') +
+        '.',
+    }
+  }
+  if (file.size > EVIDENCIA_TAMANHO_MAX) {
+    const mb = Math.floor(EVIDENCIA_TAMANHO_MAX / (1024 * 1024))
+    return {
+      ok: false,
+      erro: `Arquivo muito grande (${(file.size / (1024 * 1024)).toFixed(1)}MB). O limite é de ${mb}MB.`,
+    }
+  }
+  return { ok: true }
+}
+
+/** Nome do arquivo anexado (string vazia quando o item não tem evidência). */
+export function nomeArquivoEvidencia(item: Pick<ChecklistItem, 'evidencia_arquivo'>): string {
+  return item.evidencia_arquivo || ''
+}
+
+/** É imagem (JPG/PNG) — para mostrar miniatura em vez de ícone de PDF. */
+export function evidenciaEhImagem(item: Pick<ChecklistItem, 'evidencia_arquivo'>): boolean {
+  const nome = nomeArquivoEvidencia(item).toLowerCase()
+  return nome.endsWith('.jpg') || nome.endsWith('.jpeg') || nome.endsWith('.png')
+}
+
+/**
+ * URL do anexo para abrir em nova aba. Com o campo marcado como protegido na
+ * migração 0084, o download exige o token do usuário logado — a URL retornada
+ * já vai com `?token=`; o PocketBase rejeita sem token.
+ */
+export function urlArquivoEvidencia(item: Pick<ChecklistItem, 'id' | 'evidencia_arquivo'>): string {
+  const nome = nomeArquivoEvidencia(item)
+  if (!nome) return ''
+  return pb.files.getURL({ collectionIdOrName: COLECAO, id: item.id } as any, nome, {
+    token: pb.authStore.token,
+  })
+}
+
+/**
+ * Envia o arquivo como evidência de conclusão do item (multipart/form-data).
+ * Valida tipo/tamanho ANTES do upload com mensagem clara em português.
+ */
+export async function anexarEvidencia(itemId: string, arquivo: File): Promise<ChecklistItem> {
+  const validacao = validarArquivoEvidencia(arquivo)
+  if (!validacao.ok) {
+    throw new Error(validacao.erro)
+  }
+
+  // PocketBase: para trocar um arquivo single, o FormData precisa do nome com
+  // o índice — e para REMOVER, campo vazio. Aqui sempre substitui.
+  const nomeSeguro = (arquivo.name || 'evidencia').replace(/[^\w.-]+/g, '_')
+  const fd = new FormData()
+  fd.append('evidencia_arquivo', arquivo, nomeSeguro)
+
+  const rec = await pb.collection(COLECAO).update<RecordModel>(itemId, fd)
+  return paraItem(rec)
+}
+
+/** Remove o anexo de evidência do item (campo file vazio no update). */
+export async function removerEvidencia(itemId: string): Promise<ChecklistItem> {
+  const fd = new FormData()
+  fd.append('evidencia_arquivo', '')
+  const rec = await pb.collection(COLECAO).update<RecordModel>(itemId, fd)
+  return paraItem(rec)
 }

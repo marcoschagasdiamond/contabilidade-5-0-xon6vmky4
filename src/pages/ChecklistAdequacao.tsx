@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { SelectAcaoChecklist } from '@/components/checklist/SelectAcaoChecklist'
+import { AnexoEvidencia } from '@/components/checklist/AnexoEvidencia'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 import { useClienteAtivo } from '@/context/ClienteAtivoContext'
@@ -513,6 +514,15 @@ export default function ChecklistAdequacao() {
                                 Evidência: {item.evidencia}
                               </p>
                             )}
+                            {/* Fase 2: anexo PDF/JPG/PNG como evidência de conclusão */}
+                            <AnexoEvidencia
+                              item={item}
+                              onAtualizado={(atualizado) =>
+                                setItens((prev) =>
+                                  prev.map((i) => (i.id === atualizado.id ? atualizado : i)),
+                                )
+                              }
+                            />
                           </div>
                           <div className="flex shrink-0 items-center gap-2">
                             {concluido ? (
@@ -575,6 +585,18 @@ export default function ChecklistAdequacao() {
                 rows={3}
               />
             </div>
+            {itemEdicao && (
+              <div>
+                <Label>Evidência (PDF, JPG ou PNG até 10MB)</Label>
+                <AnexoEvidencia
+                  item={itemEdicao}
+                  onAtualizado={(atualizado) => {
+                    setItens((prev) => prev.map((i) => (i.id === atualizado.id ? atualizado : i)))
+                    setItemEdicao(atualizado)
+                  }}
+                />
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={fecharEdicao} disabled={salvando}>

@@ -40,6 +40,12 @@ import { formatarMoeda } from '@/lib/calculadoraUtils'
 import { useToast } from '@/hooks/use-toast'
 import type { Cliente } from '@/types/cliente'
 import type { SimulacaoCalculadora } from '@/types/simulacaoCalculadora'
+import type { ChecklistItem } from '@/services/checklistAdequacao'
+import {
+  evidenciaEhImagem,
+  listarItensEmpresa,
+  urlArquivoEvidencia,
+} from '@/services/checklistAdequacao'
 
 /**
  * Página de Detalhe do Cliente (/clientes/:id)
@@ -79,8 +85,12 @@ export default function DetalheCliente() {
   const [todosRecuperador, setTodosRecuperador] = useState<SimulacaoRecuperador[]>([])
   const [todosDiagnosticos, setTodosDiagnosticos] = useState<DiagnosticoRecord[]>([])
   const [abaHistorico, setAbaHistorico] = useState<
-    'simulacoes' | 'recuperador' | 'diagnosticos' | 'conversas'
+    'simulacoes' | 'recuperador' | 'diagnosticos' | 'conversas' | 'evidencias'
   >('simulacoes')
+
+  // Fase 2 do Checklist de Adequação: evidências anexadas por este cliente
+  const [itensChecklist, setItensChecklist] = useState<ChecklistItem[]>([])
+  const [carregandoItensChecklist, setCarregandoItensChecklist] = useState(false)
 
   // Modal de leitura detalhada de conversa arquivada
   const [conversaVisualizando, setConversaVisualizando] = useState<ConversaAssistente | null>(null)
@@ -175,6 +185,20 @@ export default function DetalheCliente() {
         setRecuperadorSims(recups)
         setDiagnosticos(diags)
         setConversas(convs)
+
+        // Evidências do Checklist de Adequação desta empresa (todas as
+        // etapas; a listagem mostra apenas as que têm anexo).
+        if (cli.empresa_id) {
+          setCarregandoItensChecklist(true)
+          try {
+            setItensChecklist(await listarItensEmpresa(cli.empresa_id))
+          } catch (e) {
+            console.warn('Erro ao carregar checklist do cliente:', e)
+            setItensChecklist([])
+          } finally {
+            setCarregandoItensChecklist(false)
+          }
+        }
       }
     } catch (err) {
       console.error('Erro ao carregar dados do cliente:', err)
@@ -762,6 +786,19 @@ export default function DetalheCliente() {
               >
                 Conversas do Assistente ({conversas.length})
               </button>
+
+              <button
+                type="button"
+                onClick={() => setAbaHistorico('evidencias')}
+                className={`text-xs px-4 py-2 rounded-xl font-bold transition-all ${
+                  abaHistorico === 'evidencias'
+                    ? 'bg-[#07132B] text-[#D4AF37] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 bg-transparent'
+                }`}
+              >
+                Evidências do Checklist (
+                {itensChecklist.filter((it) => it.evidencia_arquivo).length})
+              </button>
             </div>
 
             {abaHistorico !== 'conversas' && (
@@ -787,6 +824,107 @@ export default function DetalheCliente() {
               </Button>
             )}
           </div>
+
+          {/* ABA: EVIDÊNCIAS DO CHECKLIST DE ADEQUAÇÃO (FASE 2) */}
+          {abaHistorico === 'evidencias' && (
+            <div className="p-6">
+              {carregandoItensChecklist ? (
+                <p className="text-sm text-slate-500 py-8 text-center">Carregando evidências…</p>
+              ) : itensChecklist.filter((it) => it.evidencia_arquivo).length === 0 ? (
+                <div className="text-center py-12 space-y-2">
+                  <span className="text-sm font-semibold text-slate-700 block">
+                    Nenhuma evidência anexada ainda
+                  </span>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto">
+                    Os anexos (PDF, JPG ou PNG) enviados como evidência de conclusão no Checklist de
+                    Adequação aparecem aqui, com link direto para a tela do checklist.
+                  </p>
+                  <div className="pt-2">
+                    <Link
+                      to={`/checklist-adequacao?empresa=${cliente?.empresa_id || id}`}
+                      className="text-xs font-bold bg-[#07132B] text-[#D4AF37] hover:bg-[#0B1E3F] px-3 py-1.5 rounded-lg inline-block transition-colors"
+                    >
+                      Abrir Checklist de Adequação →
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {itensChecklist
+                    .filter((it) => it.evidencia_arquivo)
+                    .map((it) => {
+                      const anexoUrl = urlArquivoEvidencia(it)
+                      const ehImagem = evidenciaEhImagem(it)
+                      return (
+                        <div
+                          key={it.id}
+                          className="bg-slate-50/70 hover:bg-slate-50 border border-slate-200 rounded-xl p-4.5 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4"
+                        >
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="w-2 h-2 rounded-full bg-[#D4AF37]" />
+                              <h4 className="text-sm font-bold text-[#07132B]">{it.descricao}</h4>
+                              {it.status === 'concluido' ? (
+                                <Badge className="bg-emerald-100 text-emerald-800 text-[10px] border border-emerald-300">
+                                  Concluído
+                                </Badge>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] border-slate-300 text-slate-500"
+                                >
+                                  Pendente
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                              <span>
+                                Área: <strong>{it.area}</strong>
+                              </span>
+                              {it.criticidade && (
+                                <span>
+                                  Criticidade: <strong>{it.criticidade}</strong>
+                                </span>
+                              )}
+                              {it.data_conclusao && (
+                                <span>
+                                  Concluído em: <strong>{it.data_conclusao}</strong>
+                                </span>
+                              )}
+                            </div>
+                            {it.observacao && (
+                              <p className="text-xs text-slate-600 line-clamp-2 italic bg-white p-2 rounded border border-slate-200 max-w-2xl">
+                                {it.observacao}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {anexoUrl && (
+                              <a
+                                href={anexoUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-xs font-bold bg-[#07132B] text-[#D4AF37] hover:bg-[#0B1E3F] px-3 py-1.5 rounded-lg transition-colors"
+                              >
+                                {ehImagem ? 'Ver imagem' : 'Abrir PDF'} ↗
+                              </a>
+                            )}
+                            <Link
+                              to={`/checklist-adequacao?empresa=${cliente?.empresa_id || id}`}
+                              className="text-xs text-slate-500 hover:text-[#07132B] px-2.5 py-1.5 hover:bg-slate-100 rounded-lg transition-colors"
+                              title="Abrir no Checklist de Adequação"
+                            >
+                              Abrir checklist
+                            </Link>
+                          </div>
+                        </div>
+                      )
+                    })}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* ABA 1: SIMULAÇÕES CALCULADORA IBS/CBS */}
           {abaHistorico === 'simulacoes' && (
