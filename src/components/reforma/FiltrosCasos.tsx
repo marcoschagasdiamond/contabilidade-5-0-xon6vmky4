@@ -1,6 +1,7 @@
 import { useRef, useEffect } from 'react'
 import { Search, Filter } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { SelectAcaoChecklist } from '@/components/checklist/SelectAcaoChecklist'
 
