@@ -69,6 +69,14 @@ export function ClienteAtivoProvider({ children }: { children: React.ReactNode }
     }
   }, [])
 
+  // Ref para a lista em memória de clientes, permitindo resolver o nome imediatamente
+  // e permitir ao efeito abaixo verificar o estado SEM depender do array (que
+  // recriaria o efeito a cada carga — o projeto já sofreu com update loops).
+  const clientesRef = useRef<Cliente[]>(clientes)
+  useEffect(() => {
+    clientesRef.current = clientes
+  }, [clientes])
+
   // ------------------------------------------------------------------
   // A carga inicial dos clientes PRECISA refletir a sessão: as regras de
   // acesso do PocketBase são filtros WHERE — uma listagem feita sem sessão
@@ -77,11 +85,26 @@ export function ClienteAtivoProvider({ children }: { children: React.ReactNode }
   // ficava vazia para sempre (sintoma: /checklist-adequacao mostrava
   // "Nenhuma empresa na carteira" com o banco cheio, enquanto a /carteira —
   // que busca por conta própria pós-login — exibia os clientes).
+  //
   // Recarrega sempre que a identidade logada muda (logout → login, troca de
-  // conta), alinhando o contexto com a carteira.
+  // conta). E, como rede de segurança contra a corrida de sessão (montagem
+  // do provider ANTES do authStore hidratar o token), refaz UMA vez quando a
+  // busca terminou vazia mas já existe sessão ativa — cobre o caso em que
+  // o efeito roda com `usuarioId` já setado mas o token ainda não anexado ao
+  // cliente PocketBase (200 com zero itens, sem erro no console).
   // ------------------------------------------------------------------
   useEffect(() => {
-    recarregarClientes()
+    let cancelado = false
+    recarregarClientes().then(() => {
+      if (cancelado) return
+      // Busca terminou vazia com sessão ativa: provável corrida de token.
+      if (usuarioId && clientesRef.current.length === 0) {
+        recarregarClientes()
+      }
+    })
+    return () => {
+      cancelado = true
+    }
   }, [recarregarClientes, usuarioId])
 
   // Ref para rastrear o clienteAtivoId atual de forma síncrona dentro de selecionarClienteAtivo
@@ -89,12 +112,6 @@ export function ClienteAtivoProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     clienteAtivoIdRef.current = clienteAtivoId
   }, [clienteAtivoId])
-
-  // Ref para a lista em memória de clientes, permitindo resolver o nome imediatamente
-  const clientesRef = useRef<Cliente[]>(clientes)
-  useEffect(() => {
-    clientesRef.current = clientes
-  }, [clientes])
 
   const dispararAvisoTrocaCliente = useCallback((nomeCliente: string) => {
     const nomeExibicao = (nomeCliente || '').trim() || 'cliente selecionado'

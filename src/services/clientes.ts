@@ -122,53 +122,48 @@ export async function listarClientes(): Promise<Cliente[]> {
       console.warn('Aviso: falha ao buscar empresas de clientes_empresas:', e)
     }
 
-    // Combina evitando duplicatas por CNPJ limpo ou ID
+    // Combina evitando duplicatas por CNPJ limpo ou ID.
+    // REGRA CRÍTICA: a chave de deduplicação por CNPJ só é usada quando o CNPJ
+    // existe — registros SEM CNPJ nunca podem compartilhar a chave `''`, senão
+    // o primeiro sem-CNPJ consome a chave e TODOS os demais (inclusive os da
+    // coleção `clientes`, que alimenta o seletor de Empresa do checklist) são
+    // descartados como "duplicata" — a causa de o banco ter registros e o
+    // componente receber zero itens.
     const mapaUnico = new Map<string, Cliente>()
 
-    // Prioridade 1: CRM Clientes
-    crmClientesLista.forEach((c) => {
-      const chaveCnpj = c.cnpj_cpf ? c.cnpj_cpf.replace(/\D/g, '') : ''
-      const chave = chaveCnpj || `crm_${c.id}`
+    const chaveDeDedupe = (c: Pick<Cliente, 'cnpj_cpf' | 'id'>): string => {
+      const chaveCnpj = (c.cnpj_cpf || '').replace(/\D/g, '')
+      return chaveCnpj ? `cnpj:${chaveCnpj}` : `id:${c.id}`
+    }
+
+    const inserirUnico = (c: Cliente): void => {
+      const chave = chaveDeDedupe(c)
+      if (mapaUnico.has(chave)) return
       mapaUnico.set(chave, c)
-      mapaUnico.set(c.id, c)
+      mapaUnico.set(`id:${c.id}`, c)
       if (c.empresa_id) {
-        mapaUnico.set(c.empresa_id, c)
+        mapaUnico.set(`id:${c.empresa_id}`, c)
       }
-    })
+    }
+
+    // Prioridade 1: CRM Clientes
+    crmClientesLista.forEach(inserirUnico)
 
     // Prioridade 2: Coleção clientes_empresas
-    empresasLista.forEach((emp) => {
-      const chaveCnpj = emp.cnpj_cpf ? emp.cnpj_cpf.replace(/\D/g, '') : ''
-      const chave = chaveCnpj || `emp_${emp.id}`
-      if (!mapaUnico.has(chave) && !mapaUnico.has(emp.id)) {
-        mapaUnico.set(chave, emp)
-        mapaUnico.set(emp.id, emp)
-      }
-    })
+    empresasLista.forEach(inserirUnico)
 
     // Prioridade 3: Coleção legada clientes
-    cloudClientes.forEach((cli) => {
-      const chaveCnpj = cli.cnpj_cpf ? cli.cnpj_cpf.replace(/\D/g, '') : ''
-      const chave = chaveCnpj || `cli_${cli.id}`
-      if (!mapaUnico.has(chave) && !mapaUnico.has(cli.id)) {
-        mapaUnico.set(chave, cli)
-        mapaUnico.set(cli.id, cli)
-      }
-    })
+    cloudClientes.forEach(inserirUnico)
 
     // Adiciona locais únicos
-    locais.forEach((l) => {
-      const chaveCnpj = l.cnpj_cpf ? l.cnpj_cpf.replace(/\D/g, '') : ''
-      const chave = chaveCnpj || `loc_${l.id}`
-      if (!mapaUnico.has(chave) && !mapaUnico.has(l.id)) {
-        mapaUnico.set(chave, l)
-        mapaUnico.set(l.id, l)
-      }
-    })
+    locais.forEach(inserirUnico)
 
     // Obter lista sem valores duplicados por objeto
     const todosClientes = Array.from(new Set(mapaUnico.values()))
-    todosClientes.sort((a, b) => a.nome.localeCompare(b.nome))
+    // Sort tolerante: nome ausente não pode derrubar a montagem da lista
+    // inteira (localeCompare em undefined lança TypeError e a função cai no
+    // fallback local vazio).
+    todosClientes.sort((a, b) => (a.nome || '').localeCompare(b.nome || ''))
 
     return todosClientes
   } catch (err) {
