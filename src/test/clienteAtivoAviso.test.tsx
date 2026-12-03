@@ -16,6 +16,13 @@ import { ClienteAtivoProvider, useClienteAtivo } from '@/context/ClienteAtivoCon
 import type { Cliente } from '@/types/cliente'
 import * as clientesService from '@/services/clientes'
 import * as toastHook from '@/hooks/use-toast'
+import { useAuth } from '@/context/AuthContext'
+
+vi.mock('@/context/AuthContext', () => ({
+  useAuth: vi.fn(),
+}))
+
+const mockUseAuth = vi.mocked(useAuth)
 
 const STORAGE_KEY = 'contabilidade50_cliente_ativo_id_v1'
 
@@ -55,6 +62,7 @@ describe('ClienteAtivoContext — aviso ao trocar Cliente Ativo', () => {
   beforeEach(() => {
     localStorage.clear()
     toastMock = vi.fn()
+    mockUseAuth.mockReturnValue({ user: { id: 'usr_1' } } as any)
     vi.spyOn(toastHook, 'toast').mockImplementation(toastMock as any)
     vi.spyOn(clientesService, 'listarClientes').mockResolvedValue([clienteAlfa, clienteBravo])
     vi.spyOn(clientesService, 'obterClientePorId').mockImplementation(async (id: string) => {
@@ -213,5 +221,39 @@ describe('ClienteAtivoContext — aviso ao trocar Cliente Ativo', () => {
       result.current.limparClienteAtivo()
     })
     expect(toastMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('recarrega a lista de clientes quando o usuário logado muda (login após montagem)', async () => {
+    // Simula o fluxo real: provider monta SEM sessão (a busca inicial vem
+    // vazia — as regras do PocketBase filtram tudo para anônimo) e depois o
+    // login popula o user, o que deve disparar nova busca com sessão.
+    mockUseAuth.mockReturnValue({ user: null } as any)
+    vi.spyOn(clientesService, 'listarClientes')
+      .mockResolvedValueOnce([]) // busca anônima: 200 com zero itens
+      .mockResolvedValueOnce([clienteAlfa, clienteBravo]) // busca autenticada
+
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <ClienteAtivoProvider>{children}</ClienteAtivoProvider>
+    )
+
+    const { result, rerender } = renderHook(() => useClienteAtivo(), { wrapper })
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(result.current.clientes).toEqual([])
+    expect(result.current.carregando).toBe(false)
+
+    // Login: AuthContext atualiza o user → o provider deve refazer a busca
+    mockUseAuth.mockReturnValue({ user: { id: 'usr_1' } } as any)
+    rerender()
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(result.current.clientes.length).toBe(2)
+    expect(result.current.clientes.map((c) => c.nome)).toContain('ALFA ENGENHARIA LTDA')
   })
 })

@@ -54,6 +54,9 @@ export function ClienteAtivoProvider({ children }: { children: React.ReactNode }
     }
   })
 
+  const { user } = useAuth()
+  const usuarioId = user?.id || null
+
   const recarregarClientes = useCallback(async () => {
     try {
       setCarregando(true)
@@ -66,9 +69,20 @@ export function ClienteAtivoProvider({ children }: { children: React.ReactNode }
     }
   }, [])
 
+  // ------------------------------------------------------------------
+  // A carga inicial dos clientes PRECISA refletir a sessão: as regras de
+  // acesso do PocketBase são filtros WHERE — uma listagem feita sem sessão
+  // responde 200 com ZERO itens (não é erro). Como este provider monta uma
+  // única vez na raiz do app, a busca disparava antes do login e a lista
+  // ficava vazia para sempre (sintoma: /checklist-adequacao mostrava
+  // "Nenhuma empresa na carteira" com o banco cheio, enquanto a /carteira —
+  // que busca por conta própria pós-login — exibia os clientes).
+  // Recarrega sempre que a identidade logada muda (logout → login, troca de
+  // conta), alinhando o contexto com a carteira.
+  // ------------------------------------------------------------------
   useEffect(() => {
     recarregarClientes()
-  }, [recarregarClientes])
+  }, [recarregarClientes, usuarioId])
 
   // Ref para rastrear o clienteAtivoId atual de forma síncrona dentro de selecionarClienteAtivo
   const clienteAtivoIdRef = useRef<string | null>(clienteAtivoId)
@@ -193,9 +207,11 @@ export function ClienteAtivoProvider({ children }: { children: React.ReactNode }
   // primeira carga da lista; a guarda por ref evita laço de atualização
   // (o projeto já sofreu com "Maximum update depth").
   // ------------------------------------------------------------------
-  const { user } = useAuth()
-  const usuarioId = user?.id || null
   const revalidadoRef = useRef(false)
+  // Ao trocar de usuário logado, permite revalidar o cliente ativo novamente
+  useEffect(() => {
+    revalidadoRef.current = false
+  }, [usuarioId])
   useEffect(() => {
     if (revalidadoRef.current || carregando || !usuarioId) return
     revalidadoRef.current = true
