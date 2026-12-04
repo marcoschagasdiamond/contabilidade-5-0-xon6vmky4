@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import type { RecordModel } from 'pocketbase'
+import { buscarSimulacoesCalculadoraPorCnpj, resolverCnpjDoCliente } from '@/lib/cnpjLookup'
 import type {
   SimulacaoCalculadora,
   ParametrosSimulacaoCalculadora,
@@ -754,6 +755,11 @@ export async function vincularSimulacaoACliente(
 
 /**
  * Lista simulações vinculadas a um cliente específico
+ *
+ * (bug v0.0.481) Para além do cliente_id, busca também pelo CNPJ: muitas
+ * simulações foram gravadas com cliente_id vazio ou com o id da empresa
+ * (clientes_empresas) — a busca por CNPJ (formatado e só dígitos) cobre os
+ * registros antigos. Merge por id para nunca duplicar.
  */
 export async function listarSimulacoesPorCliente(
   clienteId: string,
@@ -769,8 +775,17 @@ export async function listarSimulacoesPorCliente(
         filter: `cliente_id = "${clienteId}"`,
         sort: '-created',
       })
+    let registros = cloudRecords
+    // Fallback por CNPJ: quando a busca por vínculo não acha o registro, pode
+    // ser uma simulação antiga com cliente_id vazio mas CNPJ preenchido.
+    if (registros.length === 0) {
+      const cnpj = await resolverCnpjDoCliente(clienteId)
+      if (cnpj) {
+        registros = await buscarSimulacoesCalculadoraPorCnpj(cnpj)
+      }
+    }
     const locais = carregarSimulacoesLocais().filter((s) => s.cliente_id === clienteId)
-    return [...cloudRecords.map(recordToSimulacao), ...locais]
+    return [...registros.map(recordToSimulacao), ...locais]
   } catch (err) {
     console.warn('Erro ao buscar simulações do cliente na nuvem, retornando apenas locais:', err)
     return carregarSimulacoesLocais().filter((s) => s.cliente_id === clienteId)

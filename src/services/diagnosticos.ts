@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import type { RecordModel } from 'pocketbase'
+import { resolverCnpjDoCliente } from '@/lib/cnpjLookup'
 
 export type TipoDiagnostico = '360' | 'transicao' | 'regimes' | 'enquadramento'
 
@@ -183,10 +184,26 @@ export async function atualizarDiagnostico(
 
 export async function getDiagnosticosPorCliente(clienteId: string): Promise<DiagnosticoRecord[]> {
   if (!clienteId) return []
-  return await pb.collection('diagnosticos').getFullList<DiagnosticoRecord>({
-    filter: `cliente_id = "${clienteId}"`,
-    sort: '-created',
-  })
+  // (bug v0.0.481) Quando a busca por vínculo não acha nada, cai para o CNPJ do
+  // cliente — cobre registros antigos gravados com cliente_id vazio ou com id
+  // de empresa (clientes_empresas). Merge por id para nunca duplicar.
+  try {
+    const cloudRecords = await pb.collection('diagnosticos').getFullList<DiagnosticoRecord>({
+      filter: `cliente_id = "${clienteId}"`,
+      sort: '-created',
+    })
+    if (cloudRecords.length > 0) return cloudRecords
+    const cnpj = await resolverCnpjDoCliente(clienteId)
+    if (!cnpj) return cloudRecords
+    const porCnpj = await buscarDiagnosticosPorEmpresa(undefined, cnpj)
+    if (porCnpj.length === 0) return cloudRecords
+    const mapa = new Map<string, DiagnosticoRecord>()
+    ;[...cloudRecords, ...porCnpj].forEach((d) => mapa.set(d.id, d))
+    return Array.from(mapa.values())
+  } catch (err) {
+    console.warn('[Diagnósticos] Erro ao buscar diagnósticos do cliente:', err)
+    return []
+  }
 }
 
 /**

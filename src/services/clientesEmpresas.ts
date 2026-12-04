@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import type { RecordModel } from 'pocketbase'
+import { variantesCnpj } from '@/lib/cnpjLookup'
 import type { DadosEmpresaPerfil } from '@/types/dadosEmpresa'
 import type { Cliente } from '@/types/cliente'
 

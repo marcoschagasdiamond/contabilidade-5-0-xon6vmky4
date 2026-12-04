@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import type { RecordModel } from 'pocketbase'
+import { buscarSimulacoesRecuperadorPorCnpj, resolverCnpjDoCliente } from '@/lib/cnpjLookup'
 import type {
   SimulacaoRecuperador,
   ParametrosRecuperador,
@@ -694,6 +695,9 @@ export async function listarSimulacoesRecuperadorPorCliente(
   if (!clienteId) return []
   // Consulta direta por cliente_id: histórico do cliente em /clientes/:id não
   // depende do comportamento admin de listarSimulacoesRecuperador.
+  // (bug v0.0.481) Quando a busca por vínculo não acha nada, cai para o CNPJ
+  // do cliente — cobre registros antigos gravados com cliente_id vazio ou com
+  // id de empresa, sem duplicar no merge.
   try {
     const cloudRecords = await pb
       .collection('simulacoes_recuperador')
@@ -701,8 +705,15 @@ export async function listarSimulacoesRecuperadorPorCliente(
         filter: `cliente_id = "${clienteId}"`,
         sort: '-created',
       })
+    let registros = cloudRecords
+    if (registros.length === 0) {
+      const cnpj = await resolverCnpjDoCliente(clienteId)
+      if (cnpj) {
+        registros = await buscarSimulacoesRecuperadorPorCnpj(cnpj)
+      }
+    }
     const locais = carregarSimulacoesRecuperadorLocais().filter((s) => s.cliente_id === clienteId)
-    return [...cloudRecords.map(recordToSimulacao), ...locais]
+    return [...registros.map(recordToSimulacao), ...locais]
   } catch (err) {
     console.warn('Erro ao buscar simulações do cliente na nuvem, retornando apenas locais:', err)
     return carregarSimulacoesRecuperadorLocais().filter((s) => s.cliente_id === clienteId)

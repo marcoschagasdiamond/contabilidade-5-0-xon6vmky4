@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { resolverCnpjDoCliente, formatarCnpj } from '@/lib/cnpjLookup'
 
 export interface MensagemConversaAssistente {
   papel: 'usuario' | 'assistente'
@@ -219,6 +220,21 @@ export async function listarConversasPorCliente(clienteId: string): Promise<Conv
         filter: `cliente_id = "${clienteId}"`,
         sort: '-updated',
       })
+      // (bug v0.0.481) Quando a busca por vínculo não acha nada, cai para o
+      // CNPJ do cliente — cobre registros antigos gravados com cliente_id
+      // vazio ou com id de empresa (clientes_empresas). Merge por id.
+      if (records.length === 0) {
+        const cnpj = await resolverCnpjDoCliente(clienteId)
+        if (cnpj) {
+          const digitos = cnpj.replace(/\D/g, '')
+          const formatado = formatarCnpj(digitos)
+          const porCnpj = await pb.collection('conversas_assistente').getFullList({
+            filter: `cliente_cnpj = "${digitos}" || cliente_cnpj = "${formatado}"`,
+            sort: '-updated',
+          })
+          return porCnpj.map(recordParaConversa)
+        }
+      }
       return records.map(recordParaConversa)
     } catch (err) {
       console.warn(`Erro ao listar conversas do cliente ${clienteId}:`, err)
