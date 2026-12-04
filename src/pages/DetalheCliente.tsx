@@ -34,6 +34,7 @@ import {
   ListaConvitesPendentes,
 } from '@/components/clientes/ModalConvidarCliente'
 import { listarConvitesAnalista, ConviteCliente } from '@/services/planos'
+import { getClienteEmpresaPorClienteAtivo } from '@/services/clientesEmpresas'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatarMoeda } from '@/lib/calculadoraUtils'
@@ -188,16 +189,36 @@ export default function DetalheCliente() {
 
         // Evidências do Checklist de Adequação desta empresa (todas as
         // etapas; a listagem mostra apenas as que têm anexo).
-        if (cli.empresa_id) {
-          setCarregandoItensChecklist(true)
-          try {
-            setItensChecklist(await listarItensEmpresa(cli.empresa_id))
-          } catch (e) {
-            console.warn('Erro ao carregar checklist do cliente:', e)
-            setItensChecklist([])
-          } finally {
-            setCarregandoItensChecklist(false)
+        // CHAVE CORRETA (bug v0.0.480): o anexo é gravado em checklist_itens
+        // com `empresa` = id de clientes_empresas — a consulta precisa do id
+        // da empresa RESOLVIDO, nunca do id do card (coleção clientes), senão
+        // a aba Evidências aparece sempre zerada. Tenta o id resolvido e cai
+        // para o id da URL (padrão antigo de gravação) se o primeiro vier vazio.
+        // CHAVE CORRETA (bug v0.0.480): os itens do checklist vivem com
+        // `empresa` = id de clientes_empresas — a consulta precisa do id da
+        // empresa RESOLVIDO (por empresa_id do registro, depois por CNPJ/nome
+        // quando o cliente da coleção `clientes` não carrega o vínculo), nunca
+        // do id do card, senão a aba Evidências aparece sempre zerada.
+        try {
+          const empresa = await getClienteEmpresaPorClienteAtivo(cli)
+          const chaveEmpresa = empresa?.id || cli.empresa_id || ''
+          if (chaveEmpresa) {
+            setCarregandoItensChecklist(true)
+            try {
+              let itens = await listarItensEmpresa(chaveEmpresa)
+              if (itens.length === 0 && chaveEmpresa !== id) {
+                itens = await listarItensEmpresa(id)
+              }
+              setItensChecklist(itens)
+            } catch (e) {
+              console.warn('Erro ao carregar checklist do cliente:', e)
+              setItensChecklist([])
+            } finally {
+              setCarregandoItensChecklist(false)
+            }
           }
+        } catch (e) {
+          console.warn('Erro ao resolver empresa para o checklist:', e)
         }
       }
     } catch (err) {

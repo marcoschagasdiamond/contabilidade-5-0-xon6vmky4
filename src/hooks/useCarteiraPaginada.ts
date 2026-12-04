@@ -9,6 +9,40 @@ import {
 } from '@/services/carteiraPaginada'
 
 /**
+ * Chaves de deduplicação de um cliente — MESMA regra de listarClientes():
+ * id, CNPJ limpo (quando existir), id da empresa vinculada e id do registro
+ * CRM. Registros sem CNPJ nunca compartilham chave (o `''` não entra no set).
+ */
+export function chavesDedupeCliente(c: Cliente): string[] {
+  const chaves: string[] = [`id:${c.id}`]
+  const cnpj = limparCnpj(c.cnpj_cpf)
+  if (cnpj) chaves.push(`cnpj:${cnpj}`)
+  if (c.empresa_id) chaves.push(`id:${c.empresa_id}`)
+  if (c.crm_cliente_id) chaves.push(`id:${c.crm_cliente_id}`)
+  return chaves
+}
+
+/**
+ * Deduplica um lote pelo MESMO conjunto de chaves — usada na carga inicial e
+ * no merge incremental, para que a mesma empresa presente em DUAS coleções
+ * (`clientes` e `clientes_empresas`, mesmo CNPJ) renda UM único card na
+ * /carteira. A paginação por fonte (EstadoPaginasFontes) não muda: a dedupe é
+ * só na camada de renderização/merge, como o hook já fazia entre lotes.
+ */
+export function deduplicarClientes(lote: Cliente[]): Cliente[] {
+  const vistas = new Set<string>()
+  const unicos: Cliente[] = []
+  for (const c of lote) {
+    const chaves = chavesDedupeCliente(c)
+    if (chaves.some((k) => vistas.has(k))) continue
+    chaves.forEach((k) => vistas.add(k))
+    unicos.push(c)
+  }
+  unicos.sort((a, b) => (a.nome || '').localeCompare(b.nome || ''))
+  return unicos
+}
+
+/**
  * Hook da paginação server-side da /carteira (Fase 2).
  *
  * Mantém a lista ACUMULADA das páginas já carregadas (o agrupamento por
@@ -36,61 +70,32 @@ export function useCarteiraPaginada(termoBusca: string) {
   const carregandoRef = useRef(false)
   const estadoRef = useRef<EstadoPaginasFontes>(estadoPaginasInicial())
 
-  const mesclar = useCallback((novos: Cliente[]) => {
-    if (novos.length === 0) return
-    setClientes((atual) => {
-      const chavesUsadas = new Set<string>()
-      for (const c of atual) {
-        chavesUsadas.add(c.id)
-        chavesUsadas.add(limparCnpj(c.cnpj_cpf))
-        if (c.empresa_id) chavesUsadas.add(c.empresa_id)
-        if (c.crm_cliente_id) chavesUsadas.add(c.crm_cliente_id)
-      }
-      const novosValidos = novos.filter((c) => {
-        const chave = limparCnpj(c.cnpj_cpf)
-        // Dedup pela MESMA regra de listarClientes: id, CNPJ limpo, empresa
-        // vinculada ou registro CRM — o que casar já está na lista.
-        return !(
-          chavesUsadas.has(c.id) ||
-          (chave && chavesUsadas.has(chave)) ||
-          (c.empresa_id && chavesUsadas.has(c.empresa_id)) ||
-          (c.crm_cliente_id && chavesUsadas.has(c.crm_cliente_id))
-        )
+  const carregar = useCallback(async (termo: string, eProxima: boolean) => {
+    if (carregandoRef.current) return
+    carregandoRef.current = true
+    setErro(null)
+    if (eProxima) setCarregandoMais(true)
+    try {
+      const lote = await buscarLoteCarteira(estadoRef.current, TAMANHO_PAGINA_CARTEIRA, termo)
+      if (termoRef.current !== termo.trim().toLowerCase()) return
+      estadoRef.current = lote.estado
+      setClientes((atual) => {
+        // Carga inicial: substitui pelo lote DEDUPLICADO (a mesma empresa pode
+        // vir das coleções `clientes` E `clientes_empresas` no MESMO lote —
+        // merge sem dedupe rendia dois cards por empresa, bug v0.0.480).
+        const base = eProxima ? atual : []
+        return deduplicarClientes([...base, ...lote.clientes])
       })
-      if (novosValidos.length === 0) return atual
-      const lista = [...atual, ...novosValidos]
-      lista.sort((a, b) => a.nome.localeCompare(b.nome))
-      return lista
-    })
+      setEsgotado(lote.esgotado)
+    } catch (e) {
+      console.error('Erro ao carregar lote da carteira:', e)
+      setErro('Não foi possível carregar a carteira. Tente novamente.')
+    } finally {
+      carregandoRef.current = false
+      setCarregando(false)
+      setCarregandoMais(false)
+    }
   }, [])
-
-  const carregar = useCallback(
-    async (termo: string, eProxima: boolean) => {
-      if (carregandoRef.current) return
-      carregandoRef.current = true
-      setErro(null)
-      if (eProxima) setCarregandoMais(true)
-      try {
-        const lote = await buscarLoteCarteira(estadoRef.current, TAMANHO_PAGINA_CARTEIRA, termo)
-        if (termoRef.current !== termo.trim().toLowerCase()) return
-        estadoRef.current = lote.estado
-        if (eProxima) {
-          mesclar(lote.clientes)
-        } else {
-          setClientes(lote.clientes)
-        }
-        setEsgotado(lote.esgotado)
-      } catch (e) {
-        console.error('Erro ao carregar lote da carteira:', e)
-        setErro('Não foi possível carregar a carteira. Tente novamente.')
-      } finally {
-        carregandoRef.current = false
-        setCarregando(false)
-        setCarregandoMais(false)
-      }
-    },
-    [mesclar],
-  )
 
   // Primeira carga e re-carga quando o termo debounced muda
   useEffect(() => {

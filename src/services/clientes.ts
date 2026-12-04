@@ -185,29 +185,79 @@ export async function listarClientes(): Promise<Cliente[]> {
 export async function resolverClientePorIdOuEmpresa(id: string): Promise<Cliente | null> {
   if (!id) return null
 
+  // 0. MASTER VÊ TUDO: com a sessão do master as regras de acesso já liberam
+  // clientes de TODOS os analistas (v0.0.369) — o gate de user_id abaixo não
+  // pode barrar esse acesso.
+  const uidSessao = pb.authStore.record?.id
+  const emailSessao = (pb.authStore.record?.email || '').toLowerCase()
+  const ehMaster =
+    emailSessao === 'marcoschagasdiamond@icloud.com' ||
+    (pb.authStore.record as any)?.nivel_acesso === 'master' ||
+    (pb.authStore.record as any)?.role === 'admin'
+
   // 1. Caminho direto: id já é de um cliente (coleção clientes)
   const direto = await obterClientePorId(id)
   if (direto) return direto
 
-  // 2. Id pode ser de uma empresa em clientes_empresas
+  // 2. Id pode ser de uma empresa em clientes_empresas. RESOLUÇÃO INVERSA
+  // (bug v0.0.480): a mesma empresa costuma existir nas DUAS coleções com o
+  // mesmo CNPJ — abrir o card de clientes_empresas devolve o cliente da
+  // coleção `clientes` (o registro canônico da carteira), e só cai para o
+  // "perfil derivado" da empresa quando não há esse correspondente.
   try {
     const emp = await getClienteEmpresaPorId(id)
-    if (emp && (!emp.user_id || emp.user_id === pb.authStore.record?.id)) {
-      return {
-        id: emp.id || id,
-        user_id: emp.user_id || pb.authStore.record?.id || '',
-        nome: emp.nome_empresa || 'Cliente',
-        cnpj_cpf: emp.cnpj || '',
-        uf: emp.uf_origem || 'SP',
-        segmento: emp.segmento || 'Serviços',
-        regime_atual: emp.regime_atual || 'Simples Nacional',
-        email: emp.email || '',
-        telefone: emp.telefone || '',
-        arquivado: false,
-        created: (emp as any).created || '',
-        updated: (emp as any).updated || '',
-        empresa_id: emp.id || id,
-        origem_fonte: 'clientes_empresas',
+    if (emp) {
+      const pertenceAoUsuario = ehMaster || !emp.user_id || !uidSessao || emp.user_id === uidSessao
+      if (pertenceAoUsuario) {
+        const cnpjLimpo = (emp.cnpj || '').replace(/\D/g, '')
+        let clienteCorrespondente: Cliente | null = null
+        if (cnpjLimpo) {
+          try {
+            const recs = await pb.collection('clientes').getList<ClienteRecord>(1, 1, {
+              filter: `cnpj_cpf ~ "${cnpjLimpo}"`,
+              sort: '-created',
+            })
+            const rec = recs.items[0]
+            if (rec) {
+              clienteCorrespondente = {
+                id: rec.id,
+                user_id: rec.user_id,
+                nome: rec.nome,
+                cnpj_cpf: rec.cnpj_cpf,
+                uf: rec.uf,
+                segmento: rec.segmento,
+                regime_atual: rec.regime_atual,
+                email: rec.email,
+                telefone: rec.telefone,
+                arquivado: Boolean(rec.arquivado),
+                created: rec.created,
+                updated: rec.updated,
+                empresa_id: emp.id || id,
+                origem_fonte: 'clientes',
+              }
+            }
+          } catch (e) {
+            console.warn('Aviso: falha ao buscar cliente correspondente por CNPJ:', e)
+          }
+        }
+        if (clienteCorrespondente) return clienteCorrespondente
+
+        return {
+          id: emp.id || id,
+          user_id: emp.user_id || pb.authStore.record?.id || '',
+          nome: emp.nome_empresa || 'Cliente',
+          cnpj_cpf: emp.cnpj || '',
+          uf: emp.uf_origem || 'SP',
+          segmento: emp.segmento || 'Serviços',
+          regime_atual: emp.regime_atual || 'Simples Nacional',
+          email: emp.email || '',
+          telefone: emp.telefone || '',
+          arquivado: false,
+          created: (emp as any).created || '',
+          updated: (emp as any).updated || '',
+          empresa_id: emp.id || id,
+          origem_fonte: 'clientes_empresas',
+        }
       }
     }
   } catch (e) {
