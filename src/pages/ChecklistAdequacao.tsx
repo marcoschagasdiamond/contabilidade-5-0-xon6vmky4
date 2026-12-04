@@ -30,6 +30,12 @@ import {
   reabrirItem,
   salvarItem,
 } from '@/services/checklistAdequacao'
+import { BadgeNormasRadar } from '@/components/checklist/BadgeNormasRadar'
+import {
+  listarOcorrenciasRadar,
+  mapaOcorrenciasPorItem,
+  type OcorrenciaRadar,
+} from '@/lib/radarChecklist'
 import {
   CheckCircle2,
   Circle,
@@ -139,6 +145,32 @@ export default function ChecklistAdequacao() {
   const [dataConclusao, setDataConclusao] = useState('')
   const [observacao, setObservacao] = useState('')
   const [salvando, setSalvando] = useState(false)
+
+  // Fase 3 (Frente 1) — ocorrências do Radar Legislativo relacionadas por tema.
+  // Leitura degradável: sem ocorrências (ou em caso de erro), mapa vazio e
+  // nenhum badge renderizado. Carrega uma única vez (uma chamada ao banco
+  // alimenta todos os badges da tela) e não depende de cliente ativo.
+  const [ocorrenciasRadar, setOcorrenciasRadar] = useState<OcorrenciaRadar[]>([])
+  useEffect(() => {
+    let ativo = true
+    listarOcorrenciasRadar().then((lista) => {
+      if (ativo) setOcorrenciasRadar(lista)
+    })
+    return () => {
+      ativo = false
+    }
+  }, [])
+
+  /**
+   * Mapa chave do item (bloco::subsecao::descricao) → ocorrências do Radar
+   * relacionadas por tema. A chave é a MESMA trilha textual do seed/template
+   * (chaveItem do serviço do checklist), então o mapa casa com itens instanciais
+   * e template por igual.
+   */
+  const normasPorItem = useMemo(
+    () => mapaOcorrenciasPorItem(itens, ocorrenciasRadar, (i) => chaveItem(i)),
+    [itens, ocorrenciasRadar],
+  )
 
   const isEmpresario = nivelAcesso === 'empresario'
 
@@ -586,6 +618,10 @@ export default function ChecklistAdequacao() {
                                   Concluído em {fmtData(item.data_conclusao)}
                                 </span>
                               )}
+                              {/* Fase 3: ocorrências do Radar relacionadas ao tema do item */}
+                              <BadgeNormasRadar
+                                ocorrencias={normasPorItem.get(chaveItem(item)) || []}
+                              />
                             </div>
                             {item.observacao && (
                               <p className="mt-2 text-sm text-slate-500">{item.observacao}</p>
