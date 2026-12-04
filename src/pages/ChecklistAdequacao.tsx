@@ -287,15 +287,31 @@ export default function ChecklistAdequacao() {
     if (!itemEdicao) return
     setSalvando(true)
     try {
-      const novoStatus = itemEdicao.status === 'concluido' ? 'concluido' : itemEdicao.status
-      const atualizado = await salvarItem(itemEdicao.id, {
-        status: novoStatus,
-        data_conclusao: novoStatus === 'concluido' ? dataConclusao : '',
-        observacao: observacao.trim(),
-      })
-      setItens((prev) => prev.map((i) => (i.id === atualizado.id ? atualizado : i)))
-      setItemEdicao(null)
-      toast({ title: 'Item atualizado' })
+      // Item pendente/em_andamento aberto por "Concluir": grava status +
+      // data + observação numa ÚNICA operação (bug: o status antigo era
+      // preservado e a conclusão nunca ficava registrada).
+      if (itemEdicao.status !== 'concluido') {
+        const atualizado = await concluirItem(itemEdicao.id, {
+          data_conclusao: dataConclusao,
+          observacao: observacao.trim(),
+        })
+        setItens((prev) => prev.map((i) => (i.id === atualizado.id ? atualizado : i)))
+        setItemEdicao(null)
+        toast({
+          title: 'Item concluído',
+          description: 'Progresso atualizado com data e observação.',
+        })
+      } else {
+        // Item JÁ concluído: comportamento de edição (status preservado).
+        const atualizado = await salvarItem(itemEdicao.id, {
+          status: 'concluido',
+          data_conclusao: dataConclusao,
+          observacao: observacao.trim(),
+        })
+        setItens((prev) => prev.map((i) => (i.id === atualizado.id ? atualizado : i)))
+        setItemEdicao(null)
+        toast({ title: 'Item atualizado' })
+      }
     } catch (e: any) {
       console.warn('[Checklist] erro ao salvar item:', e)
       toast({
