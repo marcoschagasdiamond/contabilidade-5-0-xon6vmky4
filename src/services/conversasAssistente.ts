@@ -220,19 +220,24 @@ export async function listarConversasPorCliente(clienteId: string): Promise<Conv
         filter: `cliente_id = "${clienteId}"`,
         sort: '-updated',
       })
-      // (bug v0.0.481) Quando a busca por vínculo não acha nada, cai para o
-      // CNPJ do cliente — cobre registros antigos gravados com cliente_id
-      // vazio ou com id de empresa (clientes_empresas). Merge por id.
+      // (bug v0.0.482) A coleção conversas_assistente NÃO tem campo de CNPJ —
+      // o fallback `cliente_cnpj` da v0.0.481 era rejeitado com erro 400 ao
+      // carregar a aba Conversas. O fallback correto busca pelas chaves que
+      // realmente existem (e o campo `cliente_id` é texto livre: registros
+      // antigos podem ter guardado o id da empresa ou o CNPJ nele mesmo).
       if (records.length === 0) {
         const cnpj = await resolverCnpjDoCliente(clienteId)
         if (cnpj) {
           const digitos = cnpj.replace(/\D/g, '')
           const formatado = formatarCnpj(digitos)
+          const chaves = [digitos, formatado]
           const porCnpj = await pb.collection('conversas_assistente').getFullList({
-            filter: `cliente_cnpj = "${digitos}" || cliente_cnpj = "${formatado}"`,
+            filter: chaves.map((c) => `cliente_id = "${c}"`).join(' || '),
             sort: '-updated',
           })
-          return porCnpj.map(recordParaConversa)
+          if (porCnpj.length > 0) {
+            return porCnpj.map(recordParaConversa)
+          }
         }
       }
       return records.map(recordParaConversa)

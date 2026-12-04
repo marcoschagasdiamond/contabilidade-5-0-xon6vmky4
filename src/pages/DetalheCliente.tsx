@@ -42,11 +42,11 @@ import { useToast } from '@/hooks/use-toast'
 import type { Cliente } from '@/types/cliente'
 import type { SimulacaoCalculadora } from '@/types/simulacaoCalculadora'
 import type { ChecklistItem } from '@/services/checklistAdequacao'
+import { evidenciaEhImagem, listarItensEmpresa } from '@/services/checklistAdequacao'
 import {
-  evidenciaEhImagem,
-  listarItensEmpresa,
-  urlArquivoEvidencia,
-} from '@/services/checklistAdequacao'
+  VisualizadorEvidencia,
+  type ArquivoVisualizador,
+} from '@/components/checklist/VisualizadorEvidencia'
 
 /**
  * Página de Detalhe do Cliente (/clientes/:id)
@@ -95,6 +95,9 @@ export default function DetalheCliente() {
 
   // Modal de leitura detalhada de conversa arquivada
   const [conversaVisualizando, setConversaVisualizando] = useState<ConversaAssistente | null>(null)
+
+  // Visualizador interno de evidências (bug v0.0.482): substitui a abertura em nova aba
+  const [arquivoVisualizador, setArquivoVisualizador] = useState<ArquivoVisualizador | null>(null)
 
   const [modalConviteAberto, setModalConviteAberto] = useState(false)
   const [convitesDoCliente, setConvitesDoCliente] = useState<ConviteCliente[]>([])
@@ -874,7 +877,6 @@ export default function DetalheCliente() {
                   {itensChecklist
                     .filter((it) => it.evidencia_arquivo)
                     .map((it) => {
-                      const anexoUrl = urlArquivoEvidencia(it)
                       const ehImagem = evidenciaEhImagem(it)
                       return (
                         <div
@@ -921,16 +923,20 @@ export default function DetalheCliente() {
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
-                            {anexoUrl && (
-                              <a
-                                href={anexoUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-xs font-bold bg-[#07132B] text-[#D4AF37] hover:bg-[#0B1E3F] px-3 py-1.5 rounded-lg transition-colors"
-                              >
-                                {ehImagem ? 'Ver imagem' : 'Abrir PDF'} ↗
-                              </a>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setArquivoVisualizador({
+                                  registroId: it.id,
+                                  nomeArquivo: it.evidencia_arquivo,
+                                  titulo: it.descricao || it.evidencia_arquivo,
+                                })
+                              }
+                              className="text-xs font-bold bg-[#07132B] text-[#D4AF37] hover:bg-[#0B1E3F] px-3 py-1.5 rounded-lg transition-colors"
+                              aria-label={`${ehImagem ? 'Ver imagem' : 'Abrir PDF'}: ${it.descricao || it.evidencia_arquivo}`}
+                            >
+                              {ehImagem ? 'Ver imagem' : 'Abrir PDF'}
+                            </button>
                             <Link
                               to={`/checklist-adequacao?empresa=${cliente?.empresa_id || id}`}
                               className="text-xs text-slate-500 hover:text-[#07132B] px-2.5 py-1.5 hover:bg-slate-100 rounded-lg transition-colors"
@@ -1965,6 +1971,13 @@ export default function DetalheCliente() {
           </div>
         </div>
       )}
+
+      {/* Visualizador interno de evidências (PDF/imagem, com download) */}
+      <VisualizadorEvidencia
+        aberto={!!arquivoVisualizador}
+        onFechar={() => setArquivoVisualizador(null)}
+        arquivo={arquivoVisualizador}
+      />
     </div>
   )
 }

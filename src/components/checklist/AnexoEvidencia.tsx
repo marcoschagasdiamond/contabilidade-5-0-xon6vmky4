@@ -7,9 +7,12 @@ import {
   evidenciaEhImagem,
   nomeArquivoEvidencia,
   removerEvidencia,
-  urlArquivoEvidencia,
   validarArquivoEvidencia,
 } from '@/services/checklistAdequacao'
+import {
+  VisualizadorEvidencia,
+  type ArquivoVisualizador,
+} from '@/components/checklist/VisualizadorEvidencia'
 import { FileText, Image as ImageIcon, Loader2, Paperclip, Trash2 } from 'lucide-react'
 
 interface AnexoEvidenciaProps {
@@ -27,15 +30,19 @@ interface AnexoEvidenciaProps {
  *
  * Estado vazio: quando o item não tem anexo, o componente NÃO renderiza nada
  * além do botão discreto de anexar — nenhum "botão morto".
+ *
+ * (bug v0.0.482) O anexo NÃO abre mais em nova aba: um clique no nome do
+ * arquivo abre o VisualizadorEvidencia (modal interno, com download) — a URL
+ * com token de arquivo é gerada dentro do visualizador, ao abrir.
  */
 export function AnexoEvidencia({ item, onAtualizado, desabilitado = false }: AnexoEvidenciaProps) {
   const { toast } = useToast()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [removendo, setRemovendo] = useState(false)
+  const [visualizando, setVisualizando] = useState(false)
 
   const nome = nomeArquivoEvidencia(item)
-  const url = nome ? urlArquivoEvidencia(item) : ''
   const ehImagem = evidenciaEhImagem(item)
 
   const aoEscolherArquivo = useCallback(
@@ -94,23 +101,24 @@ export function AnexoEvidencia({ item, onAtualizado, desabilitado = false }: Ane
 
   return (
     <div className="mt-2">
-      {/* anexo existente: link para abrir + botão remover */}
-      {nome && url && (
+      {/* anexo existente: botão para abrir o visualizador + botão remover */}
+      {nome && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border bg-slate-50 px-3 py-2 dark:bg-slate-900">
           {ehImagem ? (
             <ImageIcon className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
           ) : (
             <FileText className="h-4 w-4 shrink-0 text-red-500" aria-hidden="true" />
           )}
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-w-0 flex-1 truncate text-sm font-medium text-blue-700 underline-offset-2 hover:underline dark:text-blue-400"
+          <button
+            type="button"
+            onClick={() => setVisualizando(true)}
+            disabled={desabilitado}
+            className="min-w-0 flex-1 truncate text-left text-sm font-medium text-blue-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed dark:text-blue-400"
             title={`Abrir evidência: ${nome}`}
+            aria-label={`Abrir evidência ${nome} no visualizador`}
           >
             {nome}
-          </a>
+          </button>
           <Button
             type="button"
             variant="ghost"
@@ -128,6 +136,21 @@ export function AnexoEvidencia({ item, onAtualizado, desabilitado = false }: Ane
           </Button>
         </div>
       )}
+
+      {/* visualizador interno: PDF embutido / imagem renderizada, com download */}
+      <VisualizadorEvidencia
+        aberto={visualizando}
+        onFechar={() => setVisualizando(false)}
+        arquivo={
+          nome
+            ? ({
+                registroId: item.id,
+                nomeArquivo: nome,
+                titulo: item.descricao || nome,
+              } as ArquivoVisualizador)
+            : null
+        }
+      />
 
       {/* botão anexar (sempre visível; sem anexo, é o único elemento) */}
       <input

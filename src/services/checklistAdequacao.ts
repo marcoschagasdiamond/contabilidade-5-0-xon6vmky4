@@ -320,16 +320,23 @@ export function evidenciaEhImagem(item: Pick<ChecklistItem, 'evidencia_arquivo'>
 }
 
 /**
- * URL do anexo para abrir em nova aba. Com o campo marcado como protegido na
- * migração 0084, o download exige o token do usuário logado — a URL retornada
- * já vai com `?token=`; o PocketBase rejeita sem token.
+ * URL do anexo protegido com token de ARQUIVO válido, gerado na hora.
+ *
+ * (bug v0.0.482) Com o campo file protegido (migração 0084), o PocketBase
+ * rejeita o token do authStore no query string: exige o token de arquivo
+ * próprio (`pb.files.getToken()`), de vida curta. Gerar na URL pré-montada
+ * (guardada no JSX) deixava o link morto — o token precisa ser pedido AO
+ * ABRIR, a cada clique.
  */
-export function urlArquivoEvidencia(item: Pick<ChecklistItem, 'id' | 'evidencia_arquivo'>): string {
+export async function urlArquivoEvidencia(
+  item: Pick<ChecklistItem, 'id' | 'evidencia_arquivo'>,
+): Promise<string> {
   const nome = nomeArquivoEvidencia(item)
-  if (!nome) return ''
-  return pb.files.getURL({ collectionIdOrName: COLECAO, id: item.id } as any, nome, {
-    token: pb.authStore.token,
-  })
+  if (!nome || !item.id) return ''
+  const token = await pb.files.getToken()
+  const u = new URL(pb.files.getURL({ id: item.id, collectionName: COLECAO } as any, nome))
+  u.searchParams.set('token', token)
+  return u.toString()
 }
 
 /**
