@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import pb from '@/lib/pocketbase/client'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,13 +19,45 @@ export interface ArquivoVisualizador {
   titulo?: string
 }
 
+/** Content-type esperado a partir da extensão do nome gravado no storage. */
+function contentTypePorExtensao(nomeArquivo: string): string {
+  const nome = nomeArquivo.toLowerCase()
+  if (nome.endsWith('.pdf')) return 'application/pdf'
+  if (nome.endsWith('.png')) return 'image/png'
+  if (nome.endsWith('.jpg') || nome.endsWith('.jpeg')) return 'image/jpeg'
+  return 'application/octet-stream'
+}
+
+/**
+ * Nome amigável para o download: usa o título do item (quando existe) e mantém
+ * a extensão real do arquivo gravado. Caracteres inválidos em nome de arquivo
+ * viram hífen.
+ */
+export function nomeDownloadEvidencia(titulo: string | undefined, nomeArquivo: string): string {
+  const ext = (nomeArquivo.match(/\.[a-z0-9]+$/i)?.[0] || '').toLowerCase()
+  const base = (titulo || '')
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .slice(0, 80)
+  if (!base) return nomeArquivo || 'evidencia'
+  return base.toLowerCase().endsWith(ext) ? base : `${base}${ext}`
+}
+
 /**
  * Visualizador de evidências dentro do app.
  *
- * PocketBase: com o campo file PROTEGIDO (migração 0084), o download exige um
- * token de ARQUIVO próprio (`pb.files.getToken()`), de vida curta — o token do
- * authStore é rejeitado. Por isso o token é gerado NO MOMENTO da abertura (e a
- * cada reabertura do modal), nunca guardado em URL pré-montada.
+ * (bug v0.0.483) Com o campo file PROTEGIDO (migração 0084), montar a URL com
+ * o token de arquivo no query string e entregá-la direto ao <object>/<img>
+ * deixava o PDF EM BRANCO — o servidor respondia 200, mas o embed não
+ * renderizava e o download saía vazio. Agora o arquivo é BUSCADO com fetch
+ * autenticado (token de arquivo em Authorization e no query), vira um Blob com
+ * o content-type correto e é exibido via URL de objeto (createObjectURL).
+ * Essa URL de blob alimenta o preview (img para imagem; object para PDF) e o
+ * botão "Baixar" (com nome amigável em download=).
+ *
+ * O blob é revogado (revokeObjectURL) ao fechar o modal, a cada regeneração e
+ * na desmontagem.
  */
 export function VisualizadorEvidencia({
   arquivo,
@@ -37,45 +69,84 @@ export function VisualizadorEvidencia({
   aberto: boolean
   onFechar: () => void
 }) {
-  const [url, setUrl] = useState('')
+  const [blobUrl, setBlobUrl] = useState('')
   const [carregando, setCarregando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const blobUrlRef = useRef('')
 
-  const ehImagem = /\.(jpe?g|png)$/i.test(arquivo?.nomeArquivo || '')
+  const revogarBlob = useCallback(() => {
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current)
+      blobUrlRef.current = ''
+    }
+    setBlobUrl('')
+  }, [])
 
-  const carregarUrl = useCallback(async () => {
+  const carregarBlob = useCallback(async () => {
     if (!arquivo) return
+    revogarBlob()
     setCarregando(true)
     setErro(null)
-    setUrl('')
     try {
       const token = await pb.files.getToken()
-      const u = new URL(
-        pb.files.getURL(
-          { id: arquivo.registroId, collectionName: 'checklist_itens' } as any,
-          arquivo.nomeArquivo,
-        ),
+      const base = pb.files.getURL(
+        { id: arquivo.registroId, collectionName: 'checklist_itens' } as any,
+        arquivo.nomeArquivo,
       )
+      const u = new URL(base)
       u.searchParams.set('token', token)
-      setUrl(u.toString())
+
+      const res = await fetch(u.toString(), {
+        method: 'GET',
+        headers: { Authorization: token },
+      })
+      if (!res.ok) {
+        throw new Error(`O servidor respondeu ${res.status} ao buscar a evidência.`)
+      }
+
+      // Content-type vem do header quando confiável; senão, da extensão.
+      const ctServidor = (res.headers.get('content-type') || '').split(';')[0].trim()
+      const tipoEsperado = contentTypePorExtensao(arquivo.nomeArquivo)
+      const tipo =
+        tipoEsperado !== 'application/octet-stream' &&
+        (ctServidor === 'application/octet-stream' || ctServidor === '')
+          ? tipoEsperado
+          : ctServidor || tipoEsperado
+
+      const buffer = await res.arrayBuffer()
+      const blob = new Blob([buffer], { type: tipo })
+      const url = URL.createObjectURL(blob)
+      blobUrlRef.current = url
+      setBlobUrl(url)
     } catch (err: any) {
-      console.warn('[Evidência] erro ao gerar token de arquivo:', err)
+      console.warn('[Evidência] erro ao carregar arquivo da evidência:', err)
+      revogarBlob()
       setErro(err?.message || 'Não foi possível abrir a evidência. Tente novamente.')
     } finally {
       setCarregando(false)
     }
-  }, [arquivo])
+  }, [arquivo, revogarBlob])
 
   useEffect(() => {
-    if (aberto) {
-      carregarUrl()
+    if (aberto && arquivo) {
+      carregarBlob()
     } else {
-      setUrl('')
+      revogarBlob()
       setErro(null)
     }
-  }, [aberto, carregarUrl])
+    // cleanup: revoke também na desmontagem
+    return () => {
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current)
+        blobUrlRef.current = ''
+      }
+    }
+  }, [aberto, arquivo, carregarBlob, revogarBlob])
 
   if (!arquivo) return null
+
+  const ehImagem = /\.(jpe?g|png)$/i.test(arquivo.nomeArquivo)
+  const nomeDownload = nomeDownloadEvidencia(arquivo.titulo, arquivo.nomeArquivo)
 
   return (
     <Dialog open={aberto} onOpenChange={(open) => (!open ? onFechar() : null)}>
@@ -103,14 +174,14 @@ export function VisualizadorEvidencia({
           ) : erro ? (
             <div className="flex h-full min-h-40 flex-col items-center justify-center gap-2 p-6 text-center">
               <p className="font-medium text-red-700 dark:text-red-400">{erro}</p>
-              <Button variant="outline" size="sm" onClick={carregarUrl}>
+              <Button variant="outline" size="sm" onClick={carregarBlob}>
                 Tentar novamente
               </Button>
             </div>
-          ) : ehImagem ? (
+          ) : !blobUrl ? null : ehImagem ? (
             <div className="flex h-full w-full items-center justify-center overflow-auto p-4">
               <img
-                src={url}
+                src={blobUrl}
                 alt={`Evidência anexada: ${arquivo.nomeArquivo}`}
                 className="max-h-full max-w-full object-contain"
                 width={1024}
@@ -119,7 +190,7 @@ export function VisualizadorEvidencia({
             </div>
           ) : (
             <object
-              data={url}
+              data={blobUrl}
               type="application/pdf"
               className="h-full min-h-96 w-full"
               aria-label={`Evidência anexada: ${arquivo.nomeArquivo}`}
@@ -129,7 +200,7 @@ export function VisualizadorEvidencia({
                   O navegador não tem suporte a PDF embutido. Use o botão de download abaixo para
                   abrir o arquivo.
                 </p>
-                <a href={url} download={arquivo.nomeArquivo}>
+                <a href={blobUrl} download={nomeDownload}>
                   <Button variant="outline" size="sm">
                     <Download className="mr-1 h-4 w-4" aria-hidden="true" /> Baixar evidência
                   </Button>
@@ -140,8 +211,8 @@ export function VisualizadorEvidencia({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-          {url && !carregando && (
-            <a href={url} download={arquivo.nomeArquivo}>
+          {blobUrl && !carregando && (
+            <a href={blobUrl} download={nomeDownload}>
               <Button variant="outline" size="sm">
                 <Download className="mr-1 h-4 w-4" aria-hidden="true" /> Baixar
               </Button>
