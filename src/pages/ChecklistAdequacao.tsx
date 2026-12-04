@@ -25,7 +25,8 @@ import {
   ChecklistItem,
   chaveItem,
   concluirItem,
-  inicializarChecklist,
+  gerarChecklistEmpresa,
+  listarItensEmpresa,
   reabrirItem,
   salvarItem,
 } from '@/services/checklistAdequacao'
@@ -34,8 +35,10 @@ import {
   Circle,
   ClipboardList,
   ListFilter,
+  Loader2,
   RotateCcw,
   Save,
+  SearchCheck,
   AlertTriangle,
   RefreshCw,
 } from 'lucide-react'
@@ -128,6 +131,7 @@ export default function ChecklistAdequacao() {
 
   const [itens, setItens] = useState<ChecklistItem[]>([])
   const [carregando, setCarregando] = useState(true)
+  const [verificando, setVerificando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [filtroCriticidade, setFiltroCriticidade] = useState<string>('todas')
   const [filtroStatus, setFiltroStatus] = useState<string>('todos')
@@ -143,7 +147,8 @@ export default function ChecklistAdequacao() {
     setErro(null)
     try {
       if (clienteAtivoId) {
-        const lista = await inicializarChecklist(clienteAtivoId)
+        // Leitura apenas: NADA é processado/instanciado no carregamento.
+        const lista = await listarItensEmpresa(clienteAtivoId)
         setItens(lista)
       } else {
         setItens([])
@@ -160,6 +165,33 @@ export default function ChecklistAdequacao() {
   useEffect(() => {
     carregar()
   }, [carregar])
+
+  /**
+   * Processa o checklist SOMENTE quando o usuário clica em "Verificar" —
+   * nunca no carregamento da tela ou na troca de empresa. Uma única chamada à
+   * rota em lote do pb_hooks cria os itens faltantes (idempotente).
+   */
+  const verificar = useCallback(async () => {
+    if (!clienteAtivoId || verificando) return
+    setVerificando(true)
+    setErro(null)
+    try {
+      await gerarChecklistEmpresa(clienteAtivoId)
+      const lista = await listarItensEmpresa(clienteAtivoId)
+      setItens(lista)
+      toast({ title: 'Checklist atualizado', description: 'Plano de ação gerado com sucesso.' })
+    } catch (e: any) {
+      console.warn('[Checklist] erro ao verificar:', e)
+      setErro(e?.message || 'Falha ao processar o checklist.')
+      toast({
+        title: 'Erro ao processar o checklist',
+        description: e?.message || 'Tente novamente.',
+        variant: 'destructive',
+      })
+    } finally {
+      setVerificando(false)
+    }
+  }, [clienteAtivoId, verificando, toast])
 
   const porChave = useMemo(() => {
     const m = new Map<string, ChecklistItem>()
@@ -398,6 +430,23 @@ export default function ChecklistAdequacao() {
               <RotateCcw className="mr-1 h-4 w-4" aria-hidden="true" /> Limpar filtros
             </Button>
           )}
+
+          {/* Processamento manual: o checklist só é gerado aqui, sob clique —
+              nunca no carregamento da tela ou na troca de empresa. */}
+          {!isEmpresario && clienteAtivoId && (
+            <Button onClick={verificar} disabled={verificando} className="sm:ml-auto">
+              {verificando ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                  Verificando…
+                </>
+              ) : (
+                <>
+                  <SearchCheck className="mr-2 h-4 w-4" aria-hidden="true" /> Verificar
+                </>
+              )}
+            </Button>
+          )}
         </div>
 
         {carregando ? (
@@ -420,12 +469,28 @@ export default function ChecklistAdequacao() {
         ) : itens.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
-              <ListFilter className="h-10 w-10 text-slate-400" aria-hidden="true" />
-              <p className="font-medium">Nenhum item de checklist para esta empresa.</p>
-              <p className="text-sm text-slate-500">
-                Selecione uma empresa com dados cadastrados para instanciar o plano de ação.
-              </p>
-              <Button variant="outline" onClick={() => navigate('/reforma-tributaria')}>
+              {verificando ? (
+                <>
+                  <Loader2 className="h-10 w-10 animate-spin text-emerald-600" aria-hidden="true" />
+                  <p className="font-medium" aria-live="polite" aria-busy="true">
+                    Verificando adequação… gerando o plano de ação da empresa.
+                  </p>
+                  <p className="text-sm text-slate-500">
+                    O processamento acontece em uma única etapa e costuma levar poucos segundos.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <ListFilter className="h-10 w-10 text-slate-400" aria-hidden="true" />
+                  <p className="font-medium">Nenhum item de checklist para esta empresa.</p>
+                  <p className="max-w-md text-sm text-slate-500">
+                    Clique em “Verificar”, acima, para processar o checklist desta empresa e gerar o
+                    plano de ação completo da Reforma Tributária — nada é processado
+                    automaticamente.
+                  </p>
+                </>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => navigate('/reforma-tributaria')}>
                 Voltar ao hub da Reforma Tributária
               </Button>
             </CardContent>

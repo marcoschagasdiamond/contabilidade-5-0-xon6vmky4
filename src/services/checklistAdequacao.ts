@@ -119,6 +119,32 @@ export async function listarItensEmpresa(empresaId: string): Promise<ChecklistIt
 }
 
 /**
+ * Gera o checklist da empresa EM LOTE via rota dedicada do pb_hooks
+ * (POST /backend/v1/checklist/gerar) — UMA única chamada no lugar das dezenas
+ * de POSTs individuais da v0.0.478. Idempotente no servidor: cria só os itens
+ * faltantes pela chave (subsecao, descricao); rodar de novo não duplica.
+ */
+export interface ResultadoGeracaoChecklist {
+  criados: number
+  total: number
+}
+
+export async function gerarChecklistEmpresa(empresaId: string): Promise<ResultadoGeracaoChecklist> {
+  if (!empresaId) return { criados: 0, total: 0 }
+  const res = await pb.send<any>('/backend/v1/checklist/gerar', {
+    method: 'POST',
+    body: { empresa_id: empresaId },
+  })
+  return {
+    criados: Number(res?.criados ?? 0),
+    total: Number(res?.total ?? 0),
+  }
+}
+
+/**
+ * @deprecated A instanciação client-side (dezenas de POSTs) foi substituída por
+ * `gerarChecklistEmpresa` (rota em lote no pb_hooks). Mantido apenas por
+ * compatibilidade de testes/imports antigos — a tela não o usa mais.
  * Garante que a empresa tenha o plano instanciado a partir do template.
  * Idempotente: reusa itens existentes pelo mesmo par (empresa, chave) e só
  * cria os que faltam. Retorna os itens da empresa já atualizados.

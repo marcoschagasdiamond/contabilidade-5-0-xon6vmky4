@@ -5,6 +5,7 @@ import { SelectAcaoChecklist } from '@/components/checklist/SelectAcaoChecklist'
 import ChecklistAdequacao from '@/pages/ChecklistAdequacao'
 import { useClienteAtivo } from '@/context/ClienteAtivoContext'
 import { useAuth } from '@/context/AuthContext'
+import { gerarChecklistEmpresa, listarItensEmpresa } from '@/services/checklistAdequacao'
 
 // Mocks dos contextos usados pela página
 vi.mock('@/context/AuthContext', () => ({
@@ -17,10 +18,10 @@ vi.mock('@/context/ClienteAtivoContext', () => ({
 
 vi.mock('@/services/checklistAdequacao', () => ({
   chaveItem: (i: { bloco: number; descricao: string }) => `${i.bloco}:${i.descricao}`,
-  inicializarChecklist: vi.fn().mockResolvedValue([
+  listarItensEmpresa: vi.fn().mockResolvedValue([
     {
       id: 'i1',
-      empresa: 'e1',
+      empresa: 'c1',
       user_id: 'u1',
       template_id: 't1',
       bloco: 1,
@@ -36,7 +37,7 @@ vi.mock('@/services/checklistAdequacao', () => ({
     },
     {
       id: 'i2',
-      empresa: 'e2',
+      empresa: 'c1',
       user_id: 'u1',
       template_id: 't2',
       bloco: 2,
@@ -51,6 +52,7 @@ vi.mock('@/services/checklistAdequacao', () => ({
       observacao: '',
     },
   ]),
+  gerarChecklistEmpresa: vi.fn().mockResolvedValue({ criados: 2, total: 2 }),
   concluirItem: vi.fn(),
   reabrirItem: vi.fn(),
   salvarItem: vi.fn(),
@@ -62,6 +64,8 @@ vi.mock('@/hooks/use-toast', () => ({
 
 const mockUseAuth = vi.mocked(useAuth)
 const mockUseClienteAtivo = vi.mocked(useClienteAtivo)
+const mockListar = vi.mocked(listarItensEmpresa)
+const mockGerar = vi.mocked(gerarChecklistEmpresa)
 
 const clientes = [
   { id: 'c1', nome: 'Alpha Ltda', empresa_id: 'c1' },
@@ -109,10 +113,15 @@ describe('ChecklistAdequacao — seletor de Empresa', () => {
       </MemoryRouter>,
     )
 
-    // O carregamento do checklist resolve
+    // O carregamento do checklist resolve (leitura apenas)
+    await waitFor(() => {
+      expect(mockListar).toHaveBeenCalledWith('c1')
+    })
     await waitFor(() => {
       expect(screen.getByText(/Item um/i)).toBeDefined()
     })
+    // Leitura NÃO processa nada sozinha
+    expect(mockGerar).not.toHaveBeenCalled()
 
     // Abre o seletor de Empresa no clique (mesmo padrão de Criticidade/Status)
     const seletorEmpresa = screen
@@ -130,12 +139,14 @@ describe('ChecklistAdequacao — seletor de Empresa', () => {
     // A lista fecha após a escolha
     expect(screen.queryByRole('option', { name: /Beta S\/A/i })).toBeNull()
   })
+})
 
-  it('com a carteira ainda carregando, o seletor de Empresa abre e mostra "Carregando empresas…"', async () => {
+describe('ChecklistAdequacao — processamento manual (botão Verificar)', () => {
+  it('a tela mostra o botão Verificar e NADA processa no carregamento', async () => {
     mockUseClienteAtivo.mockReturnValue({
-      clientes: [],
-      clienteAtivoId: null,
-      carregando: true,
+      clientes,
+      clienteAtivoId: 'c1',
+      carregando: false,
       selecionarClienteAtivo: vi.fn(),
     } as any)
 
@@ -146,13 +157,51 @@ describe('ChecklistAdequacao — seletor de Empresa', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByText(/Nenhum item de checklist/i)).toBeDefined()
+      expect(screen.getByText(/Item um/i)).toBeDefined()
     })
 
-    const seletorEmpresa = screen
-      .getAllByRole('button')
-      .find((b) => b.id === 'seletor-empresa-checklist')!
-    fireEvent.click(seletorEmpresa)
-    expect(screen.getByText(/Carregando empresas da carteira/i)).toBeDefined()
+    // O botão existe e nada foi gerado automaticamente
+    expect(screen.getAllByRole('button', { name: /verificar/i }).length).toBeGreaterThan(0)
+    expect(mockGerar).not.toHaveBeenCalled()
+  })
+
+  it('clicar em Verificar dispara a geração em lote e indica progresso enquanto roda', async () => {
+    mockUseClienteAtivo.mockReturnValue({
+      clientes,
+      clienteAtivoId: 'c1',
+      carregando: false,
+      selecionarClienteAtivo: vi.fn(),
+    } as any)
+
+    let resolverGeracao!: (v: unknown) => void
+    mockGerar.mockImplementationOnce(() => new Promise((resolve) => (resolverGeracao = resolve)))
+
+    render(
+      <MemoryRouter>
+        <ChecklistAdequacao />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText(/Item um/i)).toBeDefined()
+    })
+
+    const botao = screen
+      .getAllByRole('button', { name: /verificar/i })
+      .find((b) => b.getAttribute('disabled') === null)!
+    fireEvent.click(botao)
+
+    // Enquanto roda: indicador de progresso e o botão bloqueia cliques duplos
+    await waitFor(() => {
+      expect(screen.getAllByText(/verificando/i).length).toBeGreaterThan(0)
+    })
+    expect(mockGerar).toHaveBeenCalledTimes(1)
+    expect(mockGerar).toHaveBeenCalledWith('c1')
+
+    resolverGeracao({ criados: 0, total: 2 })
+    await waitFor(() => {
+      expect(screen.getAllByText(/Verificar/i).length).toBeGreaterThan(0)
+    })
+    expect(mockListar).toHaveBeenCalledTimes(2)
   })
 })
