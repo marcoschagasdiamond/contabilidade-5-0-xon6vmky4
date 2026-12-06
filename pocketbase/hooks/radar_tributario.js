@@ -2311,8 +2311,8 @@ const radarSincronizarHandler = (e) => {
 
     // FONTE: PGFN (gov.br/pgfn — portarias e resoluções da Procuradoria-Geral da Fazenda
     // Nacional). A listagem pública do gov.br não expõe API JSON estável; a varredura usa a
-    // API de busca do próprio gov.br (busca.gov.br, JSON público), que indexa as páginas
-    // de normas da PGFN. PULADA sem falha quando desativada no painel.
+    // busca Plone do próprio portal (@@search), que responde HTML com âncoras de resultado.
+    // PULADA sem falha quando desativada no painel.
     if (!fonteEstaAtiva('PGFN (Normas da Procuradoria)')) {
       console.log(
         '[Radar Tributário] Fonte "PGFN (Normas da Procuradoria)" DESATIVADA no painel — pulada sem falha.',
