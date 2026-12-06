@@ -64,22 +64,18 @@ export const MarcaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         let marca: MarcaEscritorio | null = null
 
         if (isCliente) {
-          // Cliente: resolve o escritório dono via clientes_empresas.
+          // Cliente: resolve o escritório dono via clientes_empresas — o user_id
+          // do vínculo É o analista/escritório dono da marca (a coleção não tem
+          // campo escritorio_id).
           try {
             const vinculo = clienteAtivo
-              ? await getClienteEmpresaPorClienteAtivo(clienteAtivo.id)
+              ? await getClienteEmpresaPorClienteAtivo(clienteAtivo)
               : null
-            // O cliente pode não ter clienteAtivo selecionado: tenta pelo id do
-            // próprio registro de clientes_empresas do usuário.
-            if (!vinculo) {
-              const todos = await pb
-                .collection('clientes_empresas')
-                .getFullList({ filter: `user_id = "${user.id}"`, sort: '-updated' })
-              if (todos.length > 0) {
-                marca = await obterMarcaPorEscritorioId(todos[0].escritorio_id || '')
-              }
-            } else {
-              marca = await obterMarcaPorEscritorioId(vinculo.escritorio_id || '')
+            if (vinculo?.user_id) {
+              marca = await obterMarcaPorEscritorioId(vinculo.user_id)
+            } else if (clienteAtivo?.user_id) {
+              // Fallback: o próprio registro de clientes do cliente aponta o dono.
+              marca = await obterMarcaPorEscritorioId(clienteAtivo.user_id)
             }
           } catch (err) {
             console.warn('[MarcaEscritorio] Erro ao resolver escritório do cliente:', err)

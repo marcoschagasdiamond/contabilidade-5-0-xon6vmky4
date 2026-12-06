@@ -7,6 +7,8 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { DadosEmpresaProvider } from '@/context/DadosEmpresaContext'
 import { ClienteAtivoProvider } from '@/context/ClienteAtivoContext'
+import { MarcaEscritorioProvider } from '@/context/MarcaEscritorioContext'
+import PersonalizacaoMarca from './pages/PersonalizacaoMarca'
 import Layout from './components/Layout'
 import ScrollToTop from './components/ScrollToTop'
 
@@ -177,394 +179,417 @@ const App = () => (
     <AuthProvider>
       <TooltipProvider>
         <ClienteAtivoProvider>
-          <DadosEmpresaProvider>
-            <Toaster />
-            <Sonner />
-            <Routes>
-              <Route element={<Layout />}>
-                {/* Landing page principal */}
-                <Route path="/" element={<Index />} />
-                {/* Redirecionamento da URL antiga /sobre para a seção na Home /#sobre */}
-                <Route path="/sobre" element={<Navigate to="/#sobre" replace />} />
-                {/* Páginas institucionais */}
-                <Route path="/servicos" element={<Servicos />} />
-                <Route path="/servicos/diagnostico-360" element={<Diagnostico360Servico />} />
-                <Route path="/servicos/contabilidade-digital" element={<ContabilidadeDigital />} />
-                <Route
-                  path="/contabilidade-digital"
-                  element={<Navigate to="/servicos/contabilidade-digital" replace />}
-                />
-                <Route
-                  path="/servicos/gestao-fiscal-tributaria"
-                  element={<GestaoFiscalTributaria />}
-                />
-                <Route
-                  path="/gestao-fiscal-tributaria"
-                  element={<Navigate to="/servicos/gestao-fiscal-tributaria" replace />}
-                />
-                <Route path="/servicos/departamento-pessoal" element={<DepartamentoPessoal />} />
-                <Route
-                  path="/departamento-pessoal"
-                  element={<Navigate to="/servicos/departamento-pessoal" replace />}
-                />
-                <Route
-                  path="/servicos/consultoria-financeira"
-                  element={<ConsultoriaFinanceira />}
-                />
-                <Route
-                  path="/consultoria-financeira"
-                  element={<Navigate to="/servicos/consultoria-financeira" replace />}
-                />
-                <Route
-                  path="/servicos/planejamento-sucessorio"
-                  element={<PlanejamentoSucessorio />}
-                />
-                <Route
-                  path="/planejamento-sucessorio"
-                  element={<Navigate to="/servicos/planejamento-sucessorio" replace />}
-                />
-                <Route path="/servicos/assessoria-tributaria" element={<AssessoriaTributaria />} />
-                <Route
-                  path="/assessoria-tributaria"
-                  element={<Navigate to="/servicos/assessoria-tributaria" replace />}
-                />
-                <Route path="/servicos/treinamento" element={<TreinamentoCapacitacao />} />
-                <Route
-                  path="/treinamento"
-                  element={<Navigate to="/servicos/treinamento" replace />}
-                />
-                <Route path="/servicos/bpo-contabil" element={<BpoContabil />} />
-                <Route
-                  path="/bpo-contabil"
-                  element={<Navigate to="/servicos/bpo-contabil" replace />}
-                />
-                <Route path="/servicos/back-office-50" element={<BackOffice50 />} />
-                <Route
-                  path="/back-office-50"
-                  element={<Navigate to="/servicos/back-office-50" replace />}
-                />
-                <Route path="/servicos/gestao-recebiveis" element={<GestaoRecebiveis />} />
-                <Route
-                  path="/gestao-recebiveis"
-                  element={<Navigate to="/servicos/gestao-recebiveis" replace />}
-                />
-                <Route
-                  path="/servicos/negociacao-creditos-precatorios"
-                  element={<NegociacaoCreditosPrecatorios />}
-                />
-                <Route
-                  path="/negociacao-creditos-precatorios"
-                  element={<Navigate to="/servicos/negociacao-creditos-precatorios" replace />}
-                />
-                <Route
-                  path="/servicos/recuperacao-empresas-dividas"
-                  element={<RecuperacaoEmpresasDividas />}
-                />
-                <Route
-                  path="/recuperacao-empresas-dividas"
-                  element={<Navigate to="/servicos/recuperacao-empresas-dividas" replace />}
-                />
-                <Route
-                  path="/recuperacao-empresas"
-                  element={<Navigate to="/servicos/recuperacao-empresas-dividas" replace />}
-                />
-                <Route
-                  path="/servicos/cancelamento-nf-ibs-cbs"
-                  element={<CancelamentoNfIbsCbs />}
-                />
-                <Route path="/mercado-creditos" element={<MercadoCreditos />} />
-                <Route path="/reforma-tributaria" element={<ReformaTributariaHub />} />
-                <Route path="/legislacao" element={<Legislacao />} />
-                {/* Redirecionamentos da rota antiga Radar de Alertas para /legislacao */}
-                <Route path="/radar-alertas" element={<Navigate to="/legislacao" replace />} />
-                <Route path="/radar" element={<Navigate to="/legislacao" replace />} />
-                <Route path="/radar-de-alertas" element={<Navigate to="/legislacao" replace />} />
-                <Route path="/alertas" element={<Navigate to="/legislacao" replace />} />
-                <Route path="/calculadora-ibs-cbs" element={<CalculadoraIbsCbs />} />
-                <Route path="/recuperador-creditos" element={<RecuperadorCreditos />} />
-                <Route
-                  path="/dashboard-simulacoes"
-                  element={
-                    <RotaAutenticada>
-                      <DashboardSimulacoes />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/meus-relatorios"
-                  element={
-                    <RotaAutenticada>
-                      <MeusRelatorios />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/dados-empresa"
-                  element={
-                    <RotaAutenticada>
-                      <DadosEmpresa />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/onboarding"
-                  element={
-                    <RotaAutenticada>
-                      <Onboarding />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/agendamento"
-                  element={
-                    <RotaAutenticada>
-                      <Agendamento />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/manual"
-                  element={
-                    <RotaAutenticada>
-                      <Manual />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route path="/planos" element={<Planos />} />
-                {/* Checklist de Adequação à Reforma Tributária (card no hub /reforma-tributaria) */}
-                <Route
-                  path="/checklist-adequacao"
-                  element={
-                    <RotaAutenticada>
-                      <ChecklistAdequacao />
-                    </RotaAutenticada>
-                  }
-                />
-                {/* Base de Casos Práticos da Reforma Tributária (coleção casos_reforma,
+          <MarcaEscritorioProvider>
+            <DadosEmpresaProvider>
+              <Toaster />
+              <Sonner />
+              <Routes>
+                <Route element={<Layout />}>
+                  {/* Landing page principal */}
+                  <Route path="/" element={<Index />} />
+                  {/* Redirecionamento da URL antiga /sobre para a seção na Home /#sobre */}
+                  <Route path="/sobre" element={<Navigate to="/#sobre" replace />} />
+                  {/* Páginas institucionais */}
+                  <Route path="/servicos" element={<Servicos />} />
+                  <Route path="/servicos/diagnostico-360" element={<Diagnostico360Servico />} />
+                  <Route
+                    path="/servicos/contabilidade-digital"
+                    element={<ContabilidadeDigital />}
+                  />
+                  <Route
+                    path="/contabilidade-digital"
+                    element={<Navigate to="/servicos/contabilidade-digital" replace />}
+                  />
+                  <Route
+                    path="/servicos/gestao-fiscal-tributaria"
+                    element={<GestaoFiscalTributaria />}
+                  />
+                  <Route
+                    path="/gestao-fiscal-tributaria"
+                    element={<Navigate to="/servicos/gestao-fiscal-tributaria" replace />}
+                  />
+                  <Route path="/servicos/departamento-pessoal" element={<DepartamentoPessoal />} />
+                  <Route
+                    path="/departamento-pessoal"
+                    element={<Navigate to="/servicos/departamento-pessoal" replace />}
+                  />
+                  <Route
+                    path="/servicos/consultoria-financeira"
+                    element={<ConsultoriaFinanceira />}
+                  />
+                  <Route
+                    path="/consultoria-financeira"
+                    element={<Navigate to="/servicos/consultoria-financeira" replace />}
+                  />
+                  <Route
+                    path="/servicos/planejamento-sucessorio"
+                    element={<PlanejamentoSucessorio />}
+                  />
+                  <Route
+                    path="/planejamento-sucessorio"
+                    element={<Navigate to="/servicos/planejamento-sucessorio" replace />}
+                  />
+                  <Route
+                    path="/servicos/assessoria-tributaria"
+                    element={<AssessoriaTributaria />}
+                  />
+                  <Route
+                    path="/assessoria-tributaria"
+                    element={<Navigate to="/servicos/assessoria-tributaria" replace />}
+                  />
+                  <Route path="/servicos/treinamento" element={<TreinamentoCapacitacao />} />
+                  <Route
+                    path="/treinamento"
+                    element={<Navigate to="/servicos/treinamento" replace />}
+                  />
+                  <Route path="/servicos/bpo-contabil" element={<BpoContabil />} />
+                  <Route
+                    path="/bpo-contabil"
+                    element={<Navigate to="/servicos/bpo-contabil" replace />}
+                  />
+                  <Route path="/servicos/back-office-50" element={<BackOffice50 />} />
+                  <Route
+                    path="/back-office-50"
+                    element={<Navigate to="/servicos/back-office-50" replace />}
+                  />
+                  <Route path="/servicos/gestao-recebiveis" element={<GestaoRecebiveis />} />
+                  <Route
+                    path="/gestao-recebiveis"
+                    element={<Navigate to="/servicos/gestao-recebiveis" replace />}
+                  />
+                  <Route
+                    path="/servicos/negociacao-creditos-precatorios"
+                    element={<NegociacaoCreditosPrecatorios />}
+                  />
+                  <Route
+                    path="/negociacao-creditos-precatorios"
+                    element={<Navigate to="/servicos/negociacao-creditos-precatorios" replace />}
+                  />
+                  <Route
+                    path="/servicos/recuperacao-empresas-dividas"
+                    element={<RecuperacaoEmpresasDividas />}
+                  />
+                  <Route
+                    path="/recuperacao-empresas-dividas"
+                    element={<Navigate to="/servicos/recuperacao-empresas-dividas" replace />}
+                  />
+                  <Route
+                    path="/recuperacao-empresas"
+                    element={<Navigate to="/servicos/recuperacao-empresas-dividas" replace />}
+                  />
+                  <Route
+                    path="/servicos/cancelamento-nf-ibs-cbs"
+                    element={<CancelamentoNfIbsCbs />}
+                  />
+                  <Route path="/mercado-creditos" element={<MercadoCreditos />} />
+                  <Route path="/reforma-tributaria" element={<ReformaTributariaHub />} />
+                  <Route path="/legislacao" element={<Legislacao />} />
+                  {/* Redirecionamentos da rota antiga Radar de Alertas para /legislacao */}
+                  <Route path="/radar-alertas" element={<Navigate to="/legislacao" replace />} />
+                  <Route path="/radar" element={<Navigate to="/legislacao" replace />} />
+                  <Route path="/radar-de-alertas" element={<Navigate to="/legislacao" replace />} />
+                  <Route path="/alertas" element={<Navigate to="/legislacao" replace />} />
+                  <Route path="/calculadora-ibs-cbs" element={<CalculadoraIbsCbs />} />
+                  <Route path="/recuperador-creditos" element={<RecuperadorCreditos />} />
+                  <Route
+                    path="/dashboard-simulacoes"
+                    element={
+                      <RotaAutenticada>
+                        <DashboardSimulacoes />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/meus-relatorios"
+                    element={
+                      <RotaAutenticada>
+                        <MeusRelatorios />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/dados-empresa"
+                    element={
+                      <RotaAutenticada>
+                        <DadosEmpresa />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/onboarding"
+                    element={
+                      <RotaAutenticada>
+                        <Onboarding />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/agendamento"
+                    element={
+                      <RotaAutenticada>
+                        <Agendamento />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/manual"
+                    element={
+                      <RotaAutenticada>
+                        <Manual />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route path="/planos" element={<Planos />} />
+                  {/* Checklist de Adequação à Reforma Tributária (card no hub /reforma-tributaria) */}
+                  <Route
+                    path="/checklist-adequacao"
+                    element={
+                      <RotaAutenticada>
+                        <ChecklistAdequacao />
+                      </RotaAutenticada>
+                    }
+                  />
+                  {/* Base de Casos Práticos da Reforma Tributária (coleção casos_reforma,
                     importada pelo usuário; consulta com filtros combináveis + selos de
                     atualização). Mesmo padrão de acesso das demais telas da reforma. */}
-                <Route
-                  path="/reforma-tributaria/casos"
-                  element={
-                    <RotaAutenticada>
-                      <CasosPraticosReforma />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/reforma-tributaria/casos/importar"
-                  element={
-                    <RotaAutenticada>
-                      <ImportadorCasosReforma />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route path="/reforma-tributaria/visao-geral" element={<SubpageVisaoGeral />} />
-                <Route path="/reforma-tributaria/calendario" element={<SubpageCalendario />} />
-                <Route path="/reforma-tributaria/dicionario" element={<SubpageDicionario />} />
-                <Route
-                  path="/reforma-tributaria/impacto-por-setor"
-                  element={<SubpageImpactoSetor />}
-                />
-                <Route path="/reforma-tributaria/excecoes" element={<SubpageExcecoes />} />
-                {/* Redirecionamentos: módulos 6 e 7 da reforma migrados para a trilha oficial de diagnósticos */}
-                <Route
-                  path="/reforma-tributaria/comparador"
-                  element={<Navigate to="/diagnostico-regimes" replace />}
-                />
-                <Route
-                  path="/reforma-tributaria/diagnostico-reforma"
-                  element={<Navigate to="/diagnostico-transicao" replace />}
-                />
-                <Route
-                  path="/reforma-tributaria/painel-carteira"
-                  element={<SubpagePainelCarteira />}
-                />
-                <Route path="/reforma-tributaria/split-payment" element={<SubpageSplitPayment />} />
-                <Route
-                  path="/reforma-tributaria/reforma-na-pratica"
-                  element={<SubpageReformaNaPratica />}
-                />
-                <Route
-                  path="/reforma-tributaria/kit-precificacao"
-                  element={<Navigate to="/reforma-tributaria" replace />}
-                />
-                <Route path="/reforma-tributaria/glossario" element={<SubpageGlossarioFontes />} />
-                {/* CRM e Carteira de Clientes do Analista (Restrita a Analistas, Master e Admin) */}
-                <Route
-                  path="/crm"
-                  element={
-                    <AnalistaRoute>
-                      <Crm />
-                    </AnalistaRoute>
-                  }
-                />
-                <Route
-                  path="/metas"
-                  element={
-                    <AnalistaRoute>
-                      <Metas />
-                    </AnalistaRoute>
-                  }
-                />
-                <Route
-                  path="/crm/cliente/:id"
-                  element={
-                    <AnalistaRoute>
-                      <FichaClienteCrm />
-                    </AnalistaRoute>
-                  }
-                />
-                <Route
-                  path="/carteira"
-                  element={
-                    <AnalistaRoute>
-                      <Carteira />
-                    </AnalistaRoute>
-                  }
-                />
-                {/* Rota antiga "Meus Clientes" — redireciona para a Carteira unificada */}
-                <Route
-                  path="/clientes"
-                  element={
-                    <AnalistaRoute>
-                      <RedirecionarParaCarteira />
-                    </AnalistaRoute>
-                  }
-                />
-                <Route
-                  path="/clientes/:id"
-                  element={
-                    <AnalistaRoute>
-                      <DetalheCliente />
-                    </AnalistaRoute>
-                  }
-                />{' '}
-                {/* Hub e Trilha dos Diagnósticos Tributários */}
-                <Route path="/diagnosticos" element={<DiagnosticosHub />} />
-                <Route
-                  path="/diagnosticos/configuracoes"
-                  element={
-                    <RotaAutenticada>
-                      <DiagnosticoConfiguracoes />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/diagnostico-configuracoes"
-                  element={
-                    <RotaAutenticada>
-                      <DiagnosticoConfiguracoes />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/diagnostico-360"
-                  element={
-                    <RotaAutenticada>
-                      <Diagnostico360 />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/diagnostico-autoavaliacao"
-                  element={
-                    <RotaAutenticada>
-                      <DiagnosticoAutoavaliacao />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/diagnostico-transicao"
-                  element={
-                    <RotaAutenticada>
-                      <DiagnosticoTransicao />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/diagnostico-regimes"
-                  element={
-                    <RotaAutenticada>
-                      <DiagnosticoRegimes />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/diagnostico"
-                  element={
-                    <RotaAutenticada>
-                      <Diagnostico />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/diagnostico-fornecedores"
-                  element={
-                    <RotaAutenticada>
-                      <DiagnosticoFornecedores />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/diagnostico/relatorio"
-                  element={
-                    <RotaAutenticada>
-                      <DiagnosticoRelatorioConsolidado />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route
-                  path="/diagnostico-relatorio"
-                  element={
-                    <RotaAutenticada>
-                      <DiagnosticoRelatorioConsolidado />
-                    </RotaAutenticada>
-                  }
-                />
-                <Route path="/blog" element={<Blog />} />{' '}
-                <Route path="/blog/:slug" element={<BlogPost />} />
-                <Route path="/contato" element={<Contato />} />
-                <Route path="/politica-de-privacidade" element={<PoliticaPrivacidade />} />
-                <Route path="/termos-de-uso" element={<TermosDeUso />} />
-                {/* Autenticação & Conta do Cliente */}
-                <Route path="/login" element={<Login />} />
-                <Route path="/cadastro" element={<Cadastro />} />
-                <Route path="/recuperar-senha" element={<RecuperarSenha />} />
-                <Route path="/redefinir-senha" element={<RedefinirSenha />} />
-                <Route
-                  path="/dados-escritorio"
-                  element={
-                    <AnalistaRoute>
-                      <DadosEscritorio />
-                    </AnalistaRoute>
-                  }
-                />
-                <Route
-                  path="/minha-conta"
-                  element={
-                    <ProtectedRoute>
-                      <MinhaConta />
-                    </ProtectedRoute>
-                  }
-                />
-                {/* Conferência Oficial RTC (exclusiva master) */}
-                <Route path="/validacao-rtc" element={<ValidacaoRtc />} />
-                {/* Rota Protegida Admin */}
-                <Route
-                  path="/admin"
-                  element={
-                    <AdminRoute>
-                      <Admin />
-                    </AdminRoute>
-                  }
-                />
-              </Route>
+                  <Route
+                    path="/reforma-tributaria/casos"
+                    element={
+                      <RotaAutenticada>
+                        <CasosPraticosReforma />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/reforma-tributaria/casos/importar"
+                    element={
+                      <RotaAutenticada>
+                        <ImportadorCasosReforma />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route path="/reforma-tributaria/visao-geral" element={<SubpageVisaoGeral />} />
+                  <Route path="/reforma-tributaria/calendario" element={<SubpageCalendario />} />
+                  <Route path="/reforma-tributaria/dicionario" element={<SubpageDicionario />} />
+                  <Route
+                    path="/reforma-tributaria/impacto-por-setor"
+                    element={<SubpageImpactoSetor />}
+                  />
+                  <Route path="/reforma-tributaria/excecoes" element={<SubpageExcecoes />} />
+                  {/* Redirecionamentos: módulos 6 e 7 da reforma migrados para a trilha oficial de diagnósticos */}
+                  <Route
+                    path="/reforma-tributaria/comparador"
+                    element={<Navigate to="/diagnostico-regimes" replace />}
+                  />
+                  <Route
+                    path="/reforma-tributaria/diagnostico-reforma"
+                    element={<Navigate to="/diagnostico-transicao" replace />}
+                  />
+                  <Route
+                    path="/reforma-tributaria/painel-carteira"
+                    element={<SubpagePainelCarteira />}
+                  />
+                  <Route
+                    path="/reforma-tributaria/split-payment"
+                    element={<SubpageSplitPayment />}
+                  />
+                  <Route
+                    path="/reforma-tributaria/reforma-na-pratica"
+                    element={<SubpageReformaNaPratica />}
+                  />
+                  <Route
+                    path="/reforma-tributaria/kit-precificacao"
+                    element={<Navigate to="/reforma-tributaria" replace />}
+                  />
+                  <Route
+                    path="/reforma-tributaria/glossario"
+                    element={<SubpageGlossarioFontes />}
+                  />
+                  {/* CRM e Carteira de Clientes do Analista (Restrita a Analistas, Master e Admin) */}
+                  <Route
+                    path="/crm"
+                    element={
+                      <AnalistaRoute>
+                        <Crm />
+                      </AnalistaRoute>
+                    }
+                  />
+                  <Route
+                    path="/metas"
+                    element={
+                      <AnalistaRoute>
+                        <Metas />
+                      </AnalistaRoute>
+                    }
+                  />
+                  <Route
+                    path="/crm/cliente/:id"
+                    element={
+                      <AnalistaRoute>
+                        <FichaClienteCrm />
+                      </AnalistaRoute>
+                    }
+                  />
+                  <Route
+                    path="/carteira"
+                    element={
+                      <AnalistaRoute>
+                        <Carteira />
+                      </AnalistaRoute>
+                    }
+                  />
+                  {/* Rota antiga "Meus Clientes" — redireciona para a Carteira unificada */}
+                  <Route
+                    path="/clientes"
+                    element={
+                      <AnalistaRoute>
+                        <RedirecionarParaCarteira />
+                      </AnalistaRoute>
+                    }
+                  />
+                  <Route
+                    path="/clientes/:id"
+                    element={
+                      <AnalistaRoute>
+                        <DetalheCliente />
+                      </AnalistaRoute>
+                    }
+                  />{' '}
+                  {/* Hub e Trilha dos Diagnósticos Tributários */}
+                  <Route path="/diagnosticos" element={<DiagnosticosHub />} />
+                  <Route
+                    path="/diagnosticos/configuracoes"
+                    element={
+                      <RotaAutenticada>
+                        <DiagnosticoConfiguracoes />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/diagnostico-configuracoes"
+                    element={
+                      <RotaAutenticada>
+                        <DiagnosticoConfiguracoes />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/diagnostico-360"
+                    element={
+                      <RotaAutenticada>
+                        <Diagnostico360 />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/diagnostico-autoavaliacao"
+                    element={
+                      <RotaAutenticada>
+                        <DiagnosticoAutoavaliacao />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/diagnostico-transicao"
+                    element={
+                      <RotaAutenticada>
+                        <DiagnosticoTransicao />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/diagnostico-regimes"
+                    element={
+                      <RotaAutenticada>
+                        <DiagnosticoRegimes />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/diagnostico"
+                    element={
+                      <RotaAutenticada>
+                        <Diagnostico />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/diagnostico-fornecedores"
+                    element={
+                      <RotaAutenticada>
+                        <DiagnosticoFornecedores />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/diagnostico/relatorio"
+                    element={
+                      <RotaAutenticada>
+                        <DiagnosticoRelatorioConsolidado />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route
+                    path="/diagnostico-relatorio"
+                    element={
+                      <RotaAutenticada>
+                        <DiagnosticoRelatorioConsolidado />
+                      </RotaAutenticada>
+                    }
+                  />
+                  <Route path="/blog" element={<Blog />} />{' '}
+                  <Route path="/blog/:slug" element={<BlogPost />} />
+                  <Route path="/contato" element={<Contato />} />
+                  <Route path="/politica-de-privacidade" element={<PoliticaPrivacidade />} />
+                  <Route path="/termos-de-uso" element={<TermosDeUso />} />
+                  {/* Autenticação & Conta do Cliente */}
+                  <Route path="/login" element={<Login />} />
+                  <Route path="/cadastro" element={<Cadastro />} />
+                  <Route path="/recuperar-senha" element={<RecuperarSenha />} />
+                  <Route path="/redefinir-senha" element={<RedefinirSenha />} />
+                  <Route
+                    path="/dados-escritorio"
+                    element={
+                      <AnalistaRoute>
+                        <DadosEscritorio />
+                      </AnalistaRoute>
+                    }
+                  />
+                  <Route
+                    path="/minha-conta"
+                    element={
+                      <ProtectedRoute>
+                        <MinhaConta />
+                      </ProtectedRoute>
+                    }
+                  />
+                  {/* White-label — painel de personalização da marca do escritório (analista/master) */}
+                  <Route
+                    path="/personalizacao-marca"
+                    element={
+                      <AnalistaRoute>
+                        <PersonalizacaoMarca />
+                      </AnalistaRoute>
+                    }
+                  />
+                  {/* Conferência Oficial RTC (exclusiva master) */}
+                  <Route path="/validacao-rtc" element={<ValidacaoRtc />} />
+                  {/* Rota Protegida Admin */}
+                  <Route
+                    path="/admin"
+                    element={
+                      <AdminRoute>
+                        <Admin />
+                      </AdminRoute>
+                    }
+                  />
+                </Route>
 
-              {/* 404 */}
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </DadosEmpresaProvider>
+                {/* 404 */}
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </DadosEmpresaProvider>
+          </MarcaEscritorioProvider>
         </ClienteAtivoProvider>
       </TooltipProvider>
     </AuthProvider>

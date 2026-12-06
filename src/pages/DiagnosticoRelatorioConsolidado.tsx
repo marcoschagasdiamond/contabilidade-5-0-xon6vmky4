@@ -2,6 +2,8 @@ import React, { useEffect, useState, useMemo } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useClienteAtivo } from '@/context/ClienteAtivoContext'
 import { useDadosEmpresa } from '@/context/DadosEmpresaContext'
+import { useMarca } from '@/context/MarcaEscritorioContext'
+import { MARCA_PADRAO_C50 } from '@/types/marcaEscritorio'
 import { SeletorClienteAtivo } from '@/components/clientes/SeletorClienteAtivo'
 import TrilhaDiagnosticoNav from '@/components/diagnosticos/TrilhaDiagnosticoNav'
 import {
@@ -58,6 +60,9 @@ export default function DiagnosticoRelatorioConsolidado() {
   const navigate = useNavigate()
   const { clienteAtivo, clienteAtivoId } = useClienteAtivo()
   const { dadosEmpresa: dadosEmpresaSessao, temDadosSalvos } = useDadosEmpresa()
+  // White-label: marca do escritório dono do cliente (fallback = padrão C50)
+  const { marca } = useMarca()
+  const marcaAtiva = marca.ativo ? marca : MARCA_PADRAO_C50
 
   const [carregando, setCarregando] = useState(true)
   const [todosDiagnosticos, setTodosDiagnosticos] = useState<DiagnosticoRecord[]>([])
@@ -475,6 +480,36 @@ export default function DiagnosticoRelatorioConsolidado() {
 
         <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6">
           <div className="max-w-3xl space-y-4">
+            {/* Cabeçalho com a marca do escritório (white-label). Sem marca ativa,
+                cai no padrão DIAMOND INTELLIGENCE / Contabilidade 5.0. */}
+            <div className="flex flex-wrap items-center gap-3">
+              {marcaAtiva.logo ? (
+                <img
+                  src={marcaAtiva.logo}
+                  alt={`Logo de ${marcaAtiva.escritorio_nome}`}
+                  width={120}
+                  height={48}
+                  className="h-12 w-auto max-w-[120px] object-contain rounded-md bg-white/95 p-1"
+                />
+              ) : (
+                <div
+                  className="h-12 w-12 rounded-full bg-white/95 flex items-center justify-center font-heading font-extrabold text-xl"
+                  style={{ color: marcaAtiva.cor_primaria }}
+                  aria-hidden="true"
+                >
+                  {marcaAtiva.escritorio_nome.charAt(0)}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-white font-bold text-lg leading-tight">
+                  {marcaAtiva.escritorio_nome}
+                </p>
+                {marcaAtiva.mensagem_topo && (
+                  <p className="text-slate-300 text-sm">{marcaAtiva.mensagem_topo}</p>
+                )}
+              </div>
+            </div>
+
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/15 text-xs font-bold text-[#D4AF37] uppercase tracking-wider backdrop-blur-md">
               <span className="font-mono text-xs text-[#D4AF37]">◆</span>
               <span>DOSSIÊ EXECUTIVO CONSOLIDADO • DIAMOND INTELLIGENCE</span>
@@ -482,7 +517,7 @@ export default function DiagnosticoRelatorioConsolidado() {
 
             <h1 className="font-heading font-extrabold text-3xl sm:text-4xl lg:text-5xl text-white tracking-tight leading-tight">
               Relatório Consolidado do{' '}
-              <span className="text-[#D4AF37]">Diagnóstico Tributário</span>
+              <span style={{ color: marcaAtiva.cor_acento }}>Diagnóstico Tributário</span>
             </h1>
 
             <p className="text-base sm:text-lg text-slate-300 leading-relaxed">
