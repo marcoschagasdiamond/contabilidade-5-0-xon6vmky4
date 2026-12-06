@@ -412,6 +412,15 @@ export default function Carteira() {
               >
                 Convidar Cliente
               </Button>
+              {/* Acesso à ferramenta white-label: painel de personalização da marca do escritório */}
+              <Button
+                type="button"
+                onClick={() => navigate('/personalizacao-marca')}
+                className="bg-transparent border border-white/40 text-white hover:bg-white/10 hover:border-white font-bold text-xs px-4 py-2.5 rounded-xl transition-colors"
+                title="Abre o painel de personalização da marca do escritório (logo, cores, nome e mensagens)"
+              >
+                Personalização de marca
+              </Button>
               <Button
                 type="button"
                 onClick={handleNovoCliente}
