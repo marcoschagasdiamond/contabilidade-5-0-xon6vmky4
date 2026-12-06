@@ -197,6 +197,240 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
     console.log('[Radar Tributário] Aviso ao monitorar jurisprudência no job semanal:', errJuris)
   }
 
+  // 2.3 NOVAS FONTES (RFB / PGFN / CARF) — mesmas três fontes do sync manual. O cron lê
+  // radar_fontes com o MESMO padrão de fallback do handler manual: coleção vazia/ausente ⇒
+  // tudo ativo; fonte marcada inativa no painel ⇒ PULADA sem falha.
+  const fonteJobAtiva = (nomeFonte, ativas, desativadas) =>
+    ativas.length === 0 && desativadas.length === 0 ? true : ativas.indexOf(nomeFonte) !== -1
+  let fontesJobAtivas = []
+  let fontesJobDesativadas = []
+  try {
+    const recsFontesJob = $app.findRecordsByFilter('radar_fontes', '', 'ordem', 100)
+    for (let fJobIdx = 0; fJobIdx < recsFontesJob.length; fJobIdx++) {
+      const nomeJob = String(recsFontesJob[fJobIdx].getString('nome') || '').trim()
+      if (!nomeJob) continue
+      if (recsFontesJob[fJobIdx].getBool('ativa')) fontesJobAtivas.push(nomeJob)
+      else fontesJobDesativadas.push(nomeJob)
+    }
+  } catch (errFontesJob) {
+    console.log(
+      '[Radar Tributário] radar_fontes indisponível no cron — tratando todas como ativas:',
+      errFontesJob,
+    )
+  }
+
+  // 2.3.a Receita Federal (normas.receita.fazenda.gov.br — Sijut, JSON opcional via Accept)
+  if (!fonteJobAtiva('Receita Federal (Normas RFB)', fontesJobAtivas, fontesJobDesativadas)) {
+    console.log('[Radar Tributário][cron] RFB desativada no painel — pulada.')
+  } else
+    try {
+      const notifColRFBJob = $app.findCollectionByNameOrId('notificacoes_tributarias')
+      const consultasRFBJob = [
+        { termos: 'IBS CBS crédito presumido', tributo: 'IBS/CBS' },
+        { termos: 'imposto seletivo IS', tributo: 'IS' },
+      ]
+      for (let rJobIdx = 0; rJobIdx < consultasRFBJob.length; rJobIdx++) {
+        try {
+          const urlRFBJob =
+            'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action?optOrdem=Publicacao_DESC&tipoData=2&termoBusca=' +
+            encodeURIComponent(consultasRFBJob[rJobIdx].termos)
+          const resRFBJob = consultarComRetryCron(urlRFBJob, 15, 3, 'application/json')
+          let dataRFBJob = {}
+          try {
+            dataRFBJob = JSON.parse(String(resRFBJob.raw || '{}'))
+          } catch (_) {
+            continue // resposta não-JSON (challenge/interstit) — via indisponível nesta tentativa
+          }
+          const listaRFBJob =
+            (dataRFBJob && Array.isArray(dataRFBJob.normas) && dataRFBJob.normas) ||
+            (dataRFBJob &&
+              dataRFBJob.Normas &&
+              (Array.isArray(dataRFBJob.Normas.Norma)
+                ? dataRFBJob.Normas.Norma
+                : [dataRFBJob.Normas.Norma])) ||
+            (dataRFBJob && Array.isArray(dataRFBJob.dados) && dataRFBJob.dados) ||
+            []
+          for (let nJobIdx = 0; nJobIdx < listaRFBJob.length; nJobIdx++) {
+            const normaJob = listaRFBJob[nJobIdx] || {}
+            const siglaJob = String(normaJob.sigla || normaJob.tipoNorma || '').trim()
+            const numJob = String(normaJob.numero || normaJob.numeroNorma || '').trim()
+            const ementaJob = String(normaJob.ementa || normaJob.titulo || '').trim()
+            if (!siglaJob || !numJob || !ementaJob) continue
+            const textoJob = (siglaJob + ' ' + numJob + ' ' + ementaJob).toUpperCase()
+            const pertinenteJob =
+              textoJob.includes('IBS') ||
+              textoJob.includes('CBS') ||
+              /\bIS\b/.test(textoJob) ||
+              textoJob.includes('IMPOSTO SELETIVO') ||
+              textoJob.includes('CRÉDITO PRESUMIDO') ||
+              textoJob.includes('CREDITO PRESUMIDO')
+            if (!pertinenteJob) continue
+            const mAnoJob = String(
+              normaJob.ano || normaJob.dataPublicacao || normaJob.data || '',
+            ).match(/\b(20\d{2})\b/)
+            const anoJob = mAnoJob ? parseInt(mAnoJob[1], 10) : 2026
+            let jaExisteRFBJob = null
+            try {
+              jaExisteRFBJob = $app.findFirstRecordByFilter(
+                'notificacoes_tributarias',
+                'titulo ~ "' +
+                  (siglaJob + ' nº ' + numJob).replace(/\\/g, '\\\\').replace(/"/g, '\\"') +
+                  '" && fonte = "Receita Federal (Normas RFB)"',
+              )
+            } catch (_) {}
+            if (!jaExisteRFBJob) {
+              const linkRFBJob = String(normaJob.linkUrl || normaJob.url || '').trim()
+                ? String(normaJob.linkUrl || normaJob.url).trim()
+                : 'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action'
+              const novaNotifRFBJob = new Record(notifColRFBJob)
+              novaNotifRFBJob.set(
+                'titulo',
+                siglaJob +
+                  ' nº ' +
+                  numJob +
+                  (mAnoJob ? '/' + mAnoJob[1] : '') +
+                  ' — Norma da Receita Federal',
+              )
+              novaNotifRFBJob.set(
+                'mensagem',
+                (ementaJob + ' ').trim() +
+                  'Nova norma da Receita Federal relacionada à Reforma Tributária. Fonte Oficial: ' +
+                  linkRFBJob,
+              )
+              novaNotifRFBJob.set('tipo', 'legislacao_nova')
+              novaNotifRFBJob.set('tributo', consultasRFBJob[rJobIdx].tributo)
+              novaNotifRFBJob.set('ano', anoJob)
+              novaNotifRFBJob.set('fonte', 'Receita Federal (Normas RFB)')
+              novaNotifRFBJob.set('link_acao', '/legislacao')
+              novaNotifRFBJob.set('lida', false)
+              novaNotifRFBJob.set('email_enviado', false)
+              $app.save(novaNotifRFBJob)
+              novosEncontrados++
+              console.log(
+                '[Radar Tributário][cron] Norma da RFB registrada: ' + siglaJob + ' nº ' + numJob,
+              )
+            }
+          }
+        } catch (errRFBJobConsulta) {
+          console.log(
+            '[Radar Tributário][cron] Aviso ao consultar RFB ("' +
+              consultasRFBJob[rJobIdx].termos +
+              '"):',
+            errRFBJobConsulta,
+          )
+        }
+      }
+      console.log('[Radar Tributário][cron] Varredura RFB concluída.')
+    } catch (errRFBJob) {
+      console.log('[Radar Tributário][cron] Erro geral na varredura da RFB:', errRFBJob)
+    }
+
+  // 2.3.b PGFN (busca oficial do gov.br — JSON público, filtrado para gov.br/pgfn)
+  if (!fonteJobAtiva('PGFN (Normas da Procuradoria)', fontesJobAtivas, fontesJobDesativadas)) {
+    console.log('[Radar Tributário][cron] PGFN desativada no painel — pulada.')
+  } else
+    try {
+      const notifColPGFNJob = $app.findCollectionByNameOrId('notificacoes_tributarias')
+      const buscasPGFNJob = [
+        { q: 'portaria PGFN IBS CBS reforma tributária', tributo: 'IBS/CBS' },
+        { q: 'resolução PGFN crédito presumido imposto seletivo', tributo: 'Geral' },
+      ]
+      for (let bJobIdx = 0; bJobIdx < buscasPGFNJob.length; bJobIdx++) {
+        try {
+          const urlPGFNJob =
+            'https://busca.gov.br/api/v5/search?q=' +
+            encodeURIComponent(buscasPGFNJob[bJobIdx].q) +
+            '&f=OR&l=1,100&obj=page'
+          const resPGFNJob = consultarComRetryCron(urlPGFNJob, 15, 3, 'application/json')
+          let dataPGFNJob = {}
+          try {
+            dataPGFNJob = JSON.parse(String(resPGFNJob.raw || '{}'))
+          } catch (_) {
+            continue // resposta não-JSON (challenge) — via indisponível nesta tentativa
+          }
+          const listaPGFNJob =
+            (dataPGFNJob &&
+              dataPGFNJob.response &&
+              Array.isArray(dataPGFNJob.response.docs) &&
+              dataPGFNJob.response.docs) ||
+            (dataPGFNJob && Array.isArray(dataPGFNJob.docs) && dataPGFNJob.docs) ||
+            (dataPGFNJob && Array.isArray(dataPGFNJob.resultados) && dataPGFNJob.resultados) ||
+            []
+          for (let dJobIdx = 0; dJobIdx < listaPGFNJob.length; dJobIdx++) {
+            const docJob = listaPGFNJob[dJobIdx] || {}
+            const urlDocJob = String(
+              docJob.url || docJob.link || docJob.u || docJob.id || '',
+            ).trim()
+            if (!urlDocJob || urlDocJob.indexOf('gov.br/pgfn') === -1) continue
+            const tituloJob = String(docJob.title || docJob.titulo || docJob.ti || '').trim()
+            if (!tituloJob) continue
+            const textoPgfnJob = tituloJob.toUpperCase()
+            const pertinentePgfnJob =
+              textoPgfnJob.includes('IBS') ||
+              textoPgfnJob.includes('CBS') ||
+              /\bIS\b/.test(textoPgfnJob) ||
+              textoPgfnJob.includes('IMPOSTO SELETIVO') ||
+              textoPgfnJob.includes('CRÉDITO PRESUMIDO') ||
+              textoPgfnJob.includes('CREDITO PRESUMIDO') ||
+              textoPgfnJob.includes('REFORMA TRIBUTÁRIA') ||
+              textoPgfnJob.includes('REFORMA TRIBUTARIA')
+            if (!pertinentePgfnJob) continue
+            const mAnoPgfnJob = tituloJob.match(/\b(20\d{2})\b/)
+            let jaExistePGFNJob = null
+            try {
+              jaExistePGFNJob = $app.findFirstRecordByFilter(
+                'notificacoes_tributarias',
+                'titulo ~ "' +
+                  tituloJob.slice(0, 80).replace(/\\/g, '\\\\').replace(/"/g, '\\"') +
+                  '" && fonte = "PGFN (Normas da Procuradoria)"',
+              )
+            } catch (_) {}
+            if (!jaExistePGFNJob) {
+              const novaNotifPGFNJob = new Record(notifColPGFNJob)
+              novaNotifPGFNJob.set('titulo', tituloJob.slice(0, 200))
+              novaNotifPGFNJob.set(
+                'mensagem',
+                'Norma da Procuradoria-Geral da Fazenda Nacional (PGFN) relacionada à Reforma Tributária, detectada na busca oficial do gov.br. Fonte Oficial: ' +
+                  urlDocJob,
+              )
+              novaNotifPGFNJob.set('tipo', 'legislacao_nova')
+              novaNotifPGFNJob.set('tributo', buscasPGFNJob[bJobIdx].tributo)
+              novaNotifPGFNJob.set('ano', mAnoPgfnJob ? parseInt(mAnoPgfnJob[1], 10) : 2026)
+              novaNotifPGFNJob.set('fonte', 'PGFN (Normas da Procuradoria)')
+              novaNotifPGFNJob.set('link_acao', '/legislacao')
+              novaNotifPGFNJob.set('lida', false)
+              novaNotifPGFNJob.set('email_enviado', false)
+              $app.save(novaNotifPGFNJob)
+              novosEncontrados++
+              console.log('[Radar Tributário][cron] Norma da PGFN registrada: ' + tituloJob)
+            }
+          }
+        } catch (errPGFNJobConsulta) {
+          console.log(
+            '[Radar Tributário][cron] Aviso ao consultar PGFN ("' +
+              buscasPGFNJob[bJobIdx].q +
+              '"):',
+            errPGFNJobConsulta,
+          )
+        }
+      }
+      console.log('[Radar Tributário][cron] Varredura PGFN concluída.')
+    } catch (errPGFNJob) {
+      console.log('[Radar Tributário][cron] Erro geral na varredura da PGFN:', errPGFNJob)
+    }
+
+  // 2.3.c CARF — consulta automática de acórdãos indisponível estruturalmente (Sincon é JSF
+  // com viewState; índice Solr acordaos.economia.gov.br fora do ar — 404). Fonte desativável
+  // no painel; quando ativa, apenas documenta a indisponibilidade nos logs. NÃO inventa dados.
+  if (!fonteJobAtiva('CARF (Jurisprudência)', fontesJobAtivas, fontesJobDesativadas)) {
+    console.log('[Radar Tributário][cron] CARF desativada no painel — pulada.')
+  } else {
+    console.log(
+      '[Radar Tributário][cron] CARF: consulta automática de acórdãos indisponível estruturalmente ' +
+        '(Sincon JSF com viewState; Solr acordaos.economia.gov.br 404). Nenhuma ocorrência inventada.',
+    )
+  }
+
   // 3. Persistência e verificação de alíquotas oficiais
   try {
     const paramCol = $app.findCollectionByNameOrId('parametros_tributarios')
@@ -1802,6 +2036,308 @@ const radarSincronizarHandler = (e) => {
     } catch (errSyncMail) {
       console.log('[Radar Tributário] Erro no envio de e-mails via sync manual:', errSyncMail)
     }
+
+    // FONTE: Receita Federal (normas.receita.fazenda.gov.br — webservice Sijut/Consultas
+    // Legislativas, que expõe JSON em sijut2consulta/consulta.action com o param opcional
+    // "Accept: application/json"). Prioridade para termos da Reforma: IBS, CBS, IS,
+    // crédito presumido. PULADA sem falha quando desativada no painel (radar_fontes.ativa=false).
+    if (!fonteEstaAtiva('Receita Federal (Normas RFB)')) {
+      console.log(
+        '[Radar Tributário] Fonte "Receita Federal (Normas RFB)" DESATIVADA no painel — pulada sem falha.',
+      )
+    } else
+      try {
+        const consultasRFB = [
+          {
+            termos: 'IBS CBS crédito presumido',
+            tributo: 'IBS/CBS',
+          },
+          {
+            termos: 'imposto seletivo IS',
+            tributo: 'IS',
+          },
+        ]
+        let rfbOk = false
+        let rfbRegistros = 0
+        for (let rIdx = 0; rIdx < consultasRFB.length; rIdx++) {
+          const consultaRFB = consultasRFB[rIdx]
+          const urlRFB =
+            'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action?optOrdem=Publicacao_DESC&tipoData=2&termoBusca=' +
+            encodeURIComponent(consultaRFB.termos)
+          try {
+            const resRFB = consultarComRetry(urlRFB, 15, 3, 'application/json')
+            rfbOk = true
+            let dataRFB = {}
+            try {
+              dataRFB = JSON.parse(String(resRFB.raw || '{}'))
+            } catch (errParseRFB) {
+              // Resposta veio como HTML (ex.: interstit/challenge) — tratar como indisponível
+              // desta via, sem derrubar as demais consultas da própria fonte.
+              console.log(
+                '[Radar Tributário] RFB: resposta não-JSON (possível challenge/interstit) em "' +
+                  consultaRFB.termos +
+                  '":',
+                errParseRFB,
+              )
+              rfbOk = false
+              continue
+            }
+            // Envelope tolerante: o webservice varia entre {"normas":[...]},
+            // {"Normas":{"Norma":[...]}} e {"dados":[...]}. Lista simples sempre.
+            const listaNormasRFB =
+              (dataRFB && Array.isArray(dataRFB.normas) && dataRFB.normas) ||
+              (dataRFB &&
+                dataRFB.Normas &&
+                (Array.isArray(dataRFB.Normas.Norma)
+                  ? dataRFB.Normas.Norma
+                  : [dataRFB.Normas.Norma])) ||
+              (dataRFB && Array.isArray(dataRFB.dados) && dataRFB.dados) ||
+              []
+            for (let nRFBIdx = 0; nRFBIdx < listaNormasRFB.length; nRFBIdx++) {
+              const normaRFB = listaNormasRFB[nRFBIdx] || {}
+              const siglaRFB = String(normaRFB.sigla || normaRFB.tipoNorma || '').trim()
+              const numRFB = String(normaRFB.numero || normaRFB.numeroNorma || '').trim()
+              // Ano extraído da data de publicação quando não vier campo próprio
+              const brutoAnoRFB = String(normaRFB.ano || '').trim()
+              const brutoDataRFB = String(normaRFB.dataPublicacao || normaRFB.data || '').trim()
+              const mAnoRFB = (brutoAnoRFB || brutoDataRFB).match(/\b(20\d{2})\b/)
+              const anoRFB = mAnoRFB ? mAnoRFB[1] : ''
+              const ementaRFB = String(normaRFB.ementa || normaRFB.titulo || '').trim()
+              if (!siglaRFB || !numRFB || !ementaRFB) continue
+              // Filtro de pertinência aos alvos prioritários da Reforma (mesmo padrão do Senado)
+              const textoRFB = (siglaRFB + ' ' + numRFB + ' ' + ementaRFB).toUpperCase()
+              const pertinenteRFB =
+                textoRFB.includes('IBS') ||
+                textoRFB.includes('CBS') ||
+                /\bIS\b/.test(textoRFB) ||
+                textoRFB.includes('IMPOSTO SELETIVO') ||
+                textoRFB.includes('CRÉDITO PRESUMIDO') ||
+                textoRFB.includes('CREDITO PRESUMIDO')
+              if (!pertinenteRFB) continue
+              rfbRegistros++
+              const tituloRFB = `${siglaRFB} nº ${numRFB}${anoRFB ? '/' + anoRFB : ''} — Norma da Receita Federal`
+              const linkRFB = String(normaRFB.linkUrl || normaRFB.url || '').trim()
+                ? String(normaRFB.linkUrl || normaRFB.url).trim()
+                : 'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action'
+              let jaExisteRFB = null
+              try {
+                jaExisteRFB = $app.findFirstRecordByFilter(
+                  'notificacoes_tributarias',
+                  'titulo ~ "' +
+                    escaparFiltro(siglaRFB + ' nº ' + numRFB) +
+                    '" && fonte = "Receita Federal (Normas RFB)"',
+                )
+              } catch (_) {}
+              if (!jaExisteRFB) {
+                const novaNotifRFB = new Record(notifCol)
+                novaNotifRFB.set('titulo', tituloRFB)
+                novaNotifRFB.set(
+                  'mensagem',
+                  (ementaRFB + ' ').trim() +
+                    'Nova norma da Receita Federal relacionada à Reforma Tributária' +
+                    (brutoDataRFB ? ', publicada em ' + brutoDataRFB : '') +
+                    '. Fonte Oficial: ' +
+                    linkRFB,
+                )
+                novaNotifRFB.set('tipo', 'legislacao_nova')
+                novaNotifRFB.set('tributo', consultaRFB.tributo)
+                novaNotifRFB.set('ano', anoRFB ? parseInt(anoRFB, 10) : 2026)
+                novaNotifRFB.set('fonte', 'Receita Federal (Normas RFB)')
+                novaNotifRFB.set('link_acao', '/legislacao')
+                novaNotifRFB.set('lida', false)
+                novaNotifRFB.set('email_enviado', false)
+                $app.save(novaNotifRFB)
+                novosEncontrados++
+                console.log('[Radar Tributário] Norma da RFB registrada: ' + tituloRFB)
+              }
+            }
+          } catch (errConsultaRFB) {
+            console.log(
+              '[Radar Tributário] Aviso ao consultar RFB ("' + consultaRFB.termos + '"):',
+              errConsultaRFB,
+            )
+          }
+        }
+        // TRÊS estados, como nas demais fontes
+        if (rfbOk) {
+          if (rfbRegistros > 0) {
+            fontesConsultadas.push('Receita Federal (Normas RFB)')
+          } else {
+            fontesSemRegistros.push('Receita Federal (Normas RFB)')
+            console.log(
+              '[Radar Tributário] Receita Federal consultada, sem registros pertinentes (fonte respondeu).',
+            )
+          }
+        } else {
+          fontesFalhadas.push('Receita Federal (Normas RFB)')
+          console.log(
+            '[Radar Tributário] Receita Federal (Normas RFB) indisponível (erro de rede/HTTP ou resposta não-JSON).',
+          )
+        }
+      } catch (errRFBGeral) {
+        console.log('[Radar Tributário] Erro na varredura da Receita Federal:', errRFBGeral)
+        fontesFalhadas.push('Receita Federal (Normas RFB)')
+      }
+
+    // FONTE: PGFN (gov.br/pgfn — portarias e resoluções da Procuradoria-Geral da Fazenda
+    // Nacional). A listagem pública do gov.br não expõe API JSON estável; a varredura usa a
+    // API de busca do próprio gov.br (busca.gov.br, JSON público), que indexa as páginas
+    // de normas da PGFN. PULADA sem falha quando desativada no painel.
+    if (!fonteEstaAtiva('PGFN (Normas da Procuradoria)')) {
+      console.log(
+        '[Radar Tributário] Fonte "PGFN (Normas da Procuradoria)" DESATIVADA no painel — pulada sem falha.',
+      )
+    } else
+      try {
+        const buscasPGFN = [
+          {
+            q: 'portaria PGFN IBS CBS reforma tributária',
+            tributo: 'IBS/CBS',
+          },
+          {
+            q: 'resolução PGFN crédito presumido imposto seletivo',
+            tributo: 'Geral',
+          },
+        ]
+        let pgfnOk = false
+        let pgfnRegistros = 0
+        for (let bIdx = 0; bIdx < buscasPGFN.length; bIdx++) {
+          const buscaPGFN = buscasPGFN[bIdx]
+          try {
+            const urlPGFN =
+              'https://busca.gov.br/api/v5/search?q=' +
+              encodeURIComponent(buscaPGFN.q) +
+              '&f=OR&l=1,100&obj=page'
+            const resPGFN = consultarComRetry(urlPGFN, 15, 3, 'application/json')
+            let dataPGFN = {}
+            try {
+              dataPGFN = JSON.parse(String(resPGFN.raw || '{}'))
+            } catch (errParsePGFN) {
+              console.log(
+                '[Radar Tributário] PGFN: resposta não-JSON (possível challenge) em "' +
+                  buscaPGFN.q +
+                  '":',
+                errParsePGFN,
+              )
+              continue
+            }
+            pgfnOk = true
+            const listaPGFN =
+              (dataPGFN &&
+                dataPGFN.response &&
+                Array.isArray(dataPGFN.response.docs) &&
+                dataPGFN.response.docs) ||
+              (dataPGFN && Array.isArray(dataPGFN.docs) && dataPGFN.docs) ||
+              (dataPGFN && Array.isArray(dataPGFN.resultados) && dataPGFN.resultados) ||
+              []
+            for (let dPGFNIdx = 0; dPGFNIdx < listaPGFN.length; dPGFNIdx++) {
+              const docPGFN = listaPGFN[dPGFNIdx] || {}
+              const urlDocPGFN = String(
+                docPGFN.url || docPGFN.link || docPGFN.u || docPGFN.id || '',
+              ).trim()
+              // Só documentos que apontam para o domínio oficial da PGFN
+              if (!urlDocPGFN || urlDocPGFN.indexOf('gov.br/pgfn') === -1) continue
+              const tituloDocPGFN = String(
+                docPGFN.title || docPGFN.titulo || docPGFN.ti || '',
+              ).trim()
+              if (!tituloDocPGFN) continue
+              // Filtro de pertinência: título precisa citar a Reforma ou os tributos-alvo
+              const textoPGFN = tituloDocPGFN.toUpperCase()
+              const pertinentePGFN =
+                textoPGFN.includes('IBS') ||
+                textoPGFN.includes('CBS') ||
+                /\bIS\b/.test(textoPGFN) ||
+                textoPGFN.includes('IMPOSTO SELETIVO') ||
+                textoPGFN.includes('CRÉDITO PRESUMIDO') ||
+                textoPGFN.includes('CREDITO PRESUMIDO') ||
+                textoPGFN.includes('REFORMA TRIBUTÁRIA') ||
+                textoPGFN.includes('REFORMA TRIBUTARIA')
+              if (!pertinentePGFN) continue
+              pgfnRegistros++
+              const mAnoPGFN = tituloDocPGFN.match(/\b(20\d{2})\b/)
+              const anoPGFN = mAnoPGFN ? mAnoPGFN[1] : ''
+              let jaExistePGFN = null
+              try {
+                jaExistePGFN = $app.findFirstRecordByFilter(
+                  'notificacoes_tributarias',
+                  'titulo ~ "' +
+                    escaparFiltro(tituloDocPGFN.slice(0, 80)) +
+                    '" && fonte = "PGFN (Normas da Procuradoria)"',
+                )
+              } catch (_) {}
+              if (!jaExistePGFN) {
+                const novaNotifPGFN = new Record(notifCol)
+                novaNotifPGFN.set('titulo', tituloDocPGFN.slice(0, 200))
+                novaNotifPGFN.set(
+                  'mensagem',
+                  'Norma da Procuradoria-Geral da Fazenda Nacional (PGFN) relacionada à Reforma Tributária, detectada na busca oficial do gov.br. Fonte Oficial: ' +
+                    urlDocPGFN,
+                )
+                novaNotifPGFN.set('tipo', 'legislacao_nova')
+                novaNotifPGFN.set('tributo', buscaPGFN.tributo)
+                novaNotifPGFN.set('ano', anoPGFN ? parseInt(anoPGFN, 10) : 2026)
+                novaNotifPGFN.set('fonte', 'PGFN (Normas da Procuradoria)')
+                novaNotifPGFN.set('link_acao', '/legislacao')
+                novaNotifPGFN.set('lida', false)
+                novaNotifPGFN.set('email_enviado', false)
+                $app.save(novaNotifPGFN)
+                novosEncontrados++
+                console.log('[Radar Tributário] Norma da PGFN registrada: ' + tituloDocPGFN)
+              }
+            }
+          } catch (errConsultaPGFN) {
+            console.log(
+              '[Radar Tributário] Aviso ao consultar PGFN ("' + buscaPGFN.q + '"):',
+              errConsultaPGFN,
+            )
+          }
+        }
+        // TRÊS estados, como nas demais fontes
+        if (pgfnOk) {
+          if (pgfnRegistros > 0) {
+            fontesConsultadas.push('PGFN (Normas da Procuradoria)')
+          } else {
+            fontesSemRegistros.push('PGFN (Normas da Procuradoria)')
+            console.log(
+              '[Radar Tributário] PGFN consultada, sem registros pertinentes (fonte respondeu).',
+            )
+          }
+        } else {
+          fontesFalhadas.push('PGFN (Normas da Procuradoria)')
+          console.log(
+            '[Radar Tributário] PGFN indisponível (erro de rede/HTTP ou resposta não-JSON).',
+          )
+        }
+      } catch (errPGFNGeral) {
+        console.log('[Radar Tributário] Erro na varredura da PGFN:', errPGFNGeral)
+        fontesFalhadas.push('PGFN (Normas da Procuradoria)')
+      }
+
+    // FONTE: CARF (acórdãos — carf.fazenda.gov.br/sincon). A consulta automática NÃO é viável
+    // hoje: o painel de jurisprudência é JSF com viewState (sem API pública de máquina) e o
+    // endpoint Solr acordaos.economia.gov.br/solr/acordaos2/browse responde 404. A fonte fica
+    // CADASTRADA E DESATIVÁVEL no painel, mas fora do ciclo de varredura ativa — quando
+    // marcada como ativa, o Radar registra explicitamente a indisponibilidade estrutural nos
+    // logs e a reporta como "sem registros" (NÃO falha, NÃO inventa dados).
+    if (!fonteEstaAtiva('CARF (Jurisprudência)')) {
+      console.log(
+        '[Radar Tributário] Fonte "CARF (Jurisprudência)" DESATIVADA no painel — pulada sem falha.',
+      )
+    } else
+      try {
+        console.log(
+          '[Radar Tributário] CARF: consulta automática de acórdãos indisponível estruturalmente ' +
+            '(Sincon é JSF com viewState e o índice Solr acordaos.economia.gov.br está fora do ar — ' +
+            '404). Fonte cadastrada e desativável no painel; nenhuma ocorrência inventada.',
+        )
+        fontesSemRegistros.push('CARF (Jurisprudência)')
+      } catch (errCARFGeral) {
+        console.log(
+          '[Radar Tributário] Erro no registro de indisponibilidade do CARF:',
+          errCARFGeral,
+        )
+        fontesFalhadas.push('CARF (Jurisprudência)')
+      }
 
     return e.json(200, {
       sucesso: true,
