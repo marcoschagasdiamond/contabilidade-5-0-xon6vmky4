@@ -15,7 +15,10 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
   let novosEncontrados = 0
 
   // Consulta HTTP com retry simples (3 tentativas) para tolerar falhas de rede transitórias
-  const consultarComRetryCron = (url, timeoutSeg, tentativas, acceptHeader) => {
+  // headersExtra: cabeçalhos de navegador real para fontes que filtram robôs (RFB/Sijut,
+  // gov.br/PGFN) — o diagnóstico da v0.0.492 provou que o Sijut só devolve a tabela completa
+  // de resultados com User-Agent de browser; sem isso o backend recebe shell vazio.
+  const consultarComRetryCron = (url, timeoutSeg, tentativas, acceptHeader, headersExtra) => {
     const maxTentativas = tentativas || 3
     let ultimoErro = null
     for (let t = 0; t < maxTentativas; t++) {
@@ -24,10 +27,13 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
           url: url,
           method: 'GET',
           timeout: timeoutSeg || 12,
-          headers: {
-            Accept: acceptHeader || 'application/json',
-            'User-Agent': 'Contabilidade50-RadarTributario/1.0',
-          },
+          headers: Object.assign(
+            {
+              Accept: acceptHeader || 'application/json',
+              'User-Agent': 'Contabilidade50-RadarTributario/1.0',
+            },
+            headersExtra || {},
+          ),
         })
         if (res && res.statusCode === 200) {
           return res
@@ -42,6 +48,13 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
       )
     }
     throw ultimoErro || new Error('Falha desconhecida na consulta: ' + url)
+  }
+
+  const cabecalhosNavegadorCron = {
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'pt-BR,pt;q=0.9',
   }
 
   // 1. Tentar consultar a API de Dados Abertos do Senado Federal
@@ -297,7 +310,13 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
           const urlRFBJob =
             'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action?optOrdem=Publicacao_DESC&tipoData=2&termoBusca=' +
             encodeURIComponent(consultasRFBJob[rJobIdx].termos)
-          const resRFBJob = consultarComRetryCron(urlRFBJob, 15, 3, 'text/html')
+          const resRFBJob = consultarComRetryCron(
+            urlRFBJob,
+            15,
+            3,
+            'text/html',
+            cabecalhosNavegadorCron,
+          )
           const listaRFBJob = extrairNormasSijutRFBJob(String(resRFBJob.raw || ''))
           if (listaRFBJob === null) {
             // HTML sem tabela de resultados (challenge/interstit) — via indisponível
@@ -419,12 +438,25 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
           const urlPGFNJob =
             'https://www.gov.br/pgfn/@@search?SearchableText=' +
             encodeURIComponent(buscasPGFNJob[bJobIdx].q)
-          const resPGFNJob = consultarComRetryCron(urlPGFNJob, 15, 3, 'text/html')
+          const resPGFNJob = consultarComRetryCron(
+            urlPGFNJob,
+            15,
+            3,
+            'text/html',
+            cabecalhosNavegadorCron,
+          )
           const htmlPGFNJob = String(resPGFNJob.raw || '')
           const reAncoraPGFNJob = /<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi
           let ancoraPGFNJob
           while ((ancoraPGFNJob = reAncoraPGFNJob.exec(htmlPGFNJob)) !== null) {
-            const urlDocJob = decodificarEntidadesHtmlPGFNJob(ancoraPGFNJob[1]).trim()
+            let urlDocJob = decodificarEntidadesHtmlPGFNJob(ancoraPGFNJob[1]).trim()
+            // A busca Plone devolve links RELATIVOS ("/pgfn/pt-br/..."): resolver contra o
+            // domínio base ANTES do filtro de domínio/pertinência (diagnóstico v0.0.492:
+            // ~110 âncoras de HTML real, todas relativas).
+            if (urlDocJob && urlDocJob.indexOf('http') !== 0) {
+              urlDocJob =
+                'https://www.gov.br' + (urlDocJob.charAt(0) === '/' ? '' : '/') + urlDocJob
+            }
             // Só resultados de CONTEÚDO do domínio oficial da PGFN (navegação/âncoras fora)
             if (!urlDocJob || urlDocJob.indexOf('gov.br/pgfn/pt-br/') === -1) continue
             if (urlDocJob.indexOf('/@@') !== -1 || urlDocJob.indexOf('busca') !== -1) continue
@@ -1033,8 +1065,9 @@ const radarSincronizarHandler = (e) => {
       )
     }
 
-    // Consulta HTTP com retry simples (3 tentativas) para tolerar falhas de rede transitórias
-    const consultarComRetry = (url, timeoutSeg, tentativas, acceptHeader) => {
+    // Consulta HTTP com retry simples (3 tentativas) para tolerar falhas de rede transitórias.
+    // headersExtra: cabeçalhos de navegador real para fontes que filtram robôs.
+    const consultarComRetry = (url, timeoutSeg, tentativas, acceptHeader, headersExtra) => {
       const maxTentativas = tentativas || 3
       let ultimoErro = null
       for (let t = 0; t < maxTentativas; t++) {
@@ -1043,10 +1076,13 @@ const radarSincronizarHandler = (e) => {
             url: url,
             method: 'GET',
             timeout: timeoutSeg || 12,
-            headers: {
-              Accept: acceptHeader || 'application/json',
-              'User-Agent': 'Contabilidade50-RadarTributario/1.0',
-            },
+            headers: Object.assign(
+              {
+                Accept: acceptHeader || 'application/json',
+                'User-Agent': 'Contabilidade50-RadarTributario/1.0',
+              },
+              headersExtra || {},
+            ),
           })
           if (res && res.statusCode === 200 && res.raw) {
             return res
@@ -1067,6 +1103,16 @@ const radarSincronizarHandler = (e) => {
       String(s || '')
         .replace(/\\/g, '\\\\')
         .replace(/"/g, '\\"')
+
+    // Cabeçalhos de navegador real para fontes que filtram robôs (RFB/Sijut, gov.br/PGFN) —
+    // o diagnóstico da v0.0.492 provou que o Sijut só devolve a tabela completa de resultados
+    // com User-Agent de browser; sem isso o backend recebe shell vazio (45 KB, zero tabelas).
+    const cabecalhosNavegador = {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'pt-BR,pt;q=0.9',
+    }
 
     // FONTE: API de Normas Federais do Senado (legis.senado.leg.br/dadosabertos) — o webservice
     // SRU do lexml.gov.br foi aposentado para consultas de máquina (challenge anti-robô do
@@ -2210,7 +2256,7 @@ const radarSincronizarHandler = (e) => {
             'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action?optOrdem=Publicacao_DESC&tipoData=2&termoBusca=' +
             encodeURIComponent(consultaRFB.termos)
           try {
-            const resRFB = consultarComRetry(urlRFB, 15, 3, 'text/html')
+            const resRFB = consultarComRetry(urlRFB, 15, 3, 'text/html', cabecalhosNavegador)
             const listaNormasRFB = extrairNormasSijutRFB(String(resRFB.raw || ''))
             if (listaNormasRFB === null) {
               // Resposta sem tabela de resultados (challenge/interstit) — tratar como
@@ -2301,7 +2347,7 @@ const radarSincronizarHandler = (e) => {
         } else {
           fontesFalhadas.push('Receita Federal (Normas RFB)')
           console.log(
-            '[Radar Tributário] Receita Federal (Normas RFB) indisponível (erro de rede/HTTP ou resposta não-JSON).',
+            '[Radar Tributário] Receita Federal (Normas RFB) indisponível (erro de rede/HTTP ou resposta sem tabela de resultados — documentado no log, sem dados inventados).',
           )
         }
       } catch (errRFBGeral) {
@@ -2365,13 +2411,20 @@ const radarSincronizarHandler = (e) => {
           try {
             const urlPGFN =
               'https://www.gov.br/pgfn/@@search?SearchableText=' + encodeURIComponent(buscaPGFN.q)
-            const resPGFN = consultarComRetry(urlPGFN, 15, 3, 'text/html')
+            const resPGFN = consultarComRetry(urlPGFN, 15, 3, 'text/html', cabecalhosNavegador)
             pgfnOk = true
             const htmlPGFN = String(resPGFN.raw || '')
             const reAncoraPGFN = /<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi
             let ancoraPGFN
             while ((ancoraPGFN = reAncoraPGFN.exec(htmlPGFN)) !== null) {
-              const urlDocPGFN = decodificarEntidadesHtmlPGFN(ancoraPGFN[1]).trim()
+              let urlDocPGFN = decodificarEntidadesHtmlPGFN(ancoraPGFN[1]).trim()
+              // A busca Plone devolve links RELATIVOS ("/pgfn/pt-br/..."): resolver contra o
+              // domínio base ANTES do filtro de domínio/pertinência (diagnóstico v0.0.492:
+              // ~110 âncoras de HTML real, todas relativas).
+              if (urlDocPGFN && urlDocPGFN.indexOf('http') !== 0) {
+                urlDocPGFN =
+                  'https://www.gov.br' + (urlDocPGFN.charAt(0) === '/' ? '' : '/') + urlDocPGFN
+              }
               // Só resultados de CONTEÚDO do domínio oficial da PGFN (navegação/âncoras fora)
               if (!urlDocPGFN || urlDocPGFN.indexOf('gov.br/pgfn/pt-br/') === -1) continue
               if (urlDocPGFN.indexOf('/@@') !== -1 || urlDocPGFN.indexOf('busca') !== -1) continue
