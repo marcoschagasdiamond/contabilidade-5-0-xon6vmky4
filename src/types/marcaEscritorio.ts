@@ -12,7 +12,7 @@ export interface MarcaEscritorio {
   id: string
   owner_user: string
   escritorio_nome: string
-  /** Nome do arquivo gravado no storage do PocketBase (campo file protegido). */
+  /** Nome do arquivo gravado no storage do PocketBase. */
   logo?: string
   cor_primaria: string
   cor_secundaria: string
@@ -46,7 +46,7 @@ export const CORES_PREDEFINIDAS = [
   '#DC2626',
 ]
 
-/** Constrói a URL do logo (campo file protegido → exige token). */
+/** URL pública do logo (campo file NÃO protegido → sem token). */
 export function urlLogoMarca(marca: Pick<MarcaEscritorio, 'id' | 'logo'> | null): string | null {
   if (!marca?.logo) return null
   try {

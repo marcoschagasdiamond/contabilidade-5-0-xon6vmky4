@@ -1,84 +1,146 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * White-label — Fase 3, Frente 2: coleção `marcas_escritorios` (v0.0.486).
+ * White-label — Fase 3, Frente 2: coleção `marcas_escritorios`.
  *
  * Um registro por escritório parceiro (analista/contabilista), criado sob demanda
  * pelo painel de personalização (/personalizacao-marca). Campos: identificação,
- * logo (arquivo protegido), cores e textos exibidos nas telas/relatórios que os
+ * logo (arquivo, 2MB), cores e textos exibidos nas telas/relatórios que os
  * CLIENTES do escritório acessam (Relatório Consolidado).
  *
- * Regras de acesso (nível de acesso do projeto: Marco=master, admin, analista,
- * empresário):
- *  - list/view: dono do registro (owner_user) OU master (e-mail do Marco +
- *    nivel_acesso = 'master', espelhando 0063) OU admin OU o CLIENTE empresário
- *    vinculado ao escritório (join por clientes_empresas: user_id = owner_user e
- *    email = e-mail do logado) — é ele quem vê a marca no relatório;
- *  - create: o próprio dono (owner_user = logado), nunca empresário;
- *  - update/delete: dono OU master OU admin.
+ * Regras de acesso (padrão do projeto, espelhando 0063/0070 — Marco=master):
+ *  - list/view: dono do registro (owner_user relation) OU master OU admin
+ *    OU e-mail do Marco. O cliente empresário lê a marca pelo painel? Não —
+ *    a marca que o cliente vê é resolvida PELO ESCRITÓRIO no contexto
+ *    (MarcaEscritorioContext busca com o MESMO token da regra: dono = o
+ *    próprio escritório logado). Empresário sem acesso direto à coleção.
+ *  - create: logado não-empresário, gravando owner_user = ele mesmo;
+ *  - update/delete: dono OU master/admin.
  *
  * Índice único em owner_user: um escritório = uma marca.
- * Idempotente: se a coleção já existir, é no-op.
+ * Padrão de campos: objetos planos com `type:` (comprovado em 0070/0010) —
+ * os construtores tipados (new TextField) não registravam os campos e a
+ * validação das regras falhava com "unknown field owner_user".
+ * Idempotente: se a coleção já existir, remove e recria (mesmo padrão 0070).
  */
 const MASTER_EMAIL = 'marcoschagasdiamond@icloud.com'
 
-const REGRA_DONO_OU_ADMIN =
-  "owner_user = @request.auth.id || @request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'admin' || @request.auth.email = '" +
+const ruleMasterAdmin =
+  "@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'admin' || @request.auth.role = 'admin' || @request.auth.email = '" +
   MASTER_EMAIL +
   "'"
 
-// O cliente (empresário) lê a marca do SEU escritório: existe um vínculo em
-// clientes_empresas cujo user_id é o dono da marca e cujo email é o dele.
-const REGRA_CLIENTE_VINCULADO =
-  "(@request.auth.nivel_acesso = 'empresario' && @collection.clientes_empresas.user_id ?= owner_user && @collection.clientes_empresas.email ?= @request.auth.email)"
+const ruleLeitura =
+  "@request.auth.id != '' && (" + ruleMasterAdmin + ' || owner_user = @request.auth.id)'
 
-const REGRA_LEITURA =
-  "@request.auth.id != '' && (" + REGRA_DONO_OU_ADMIN + ' || ' + REGRA_CLIENTE_VINCULADO + ')'
-const REGRA_ESCRITA = "@request.auth.id != '' && (" + REGRA_DONO_OU_ADMIN + ')'
-const REGRA_CREATE =
-  "@request.auth.id != '' && @request.body.owner_user = @request.auth.id && @request.auth.nivel_acesso != 'empresario'"
+const ruleEscrita =
+  "@request.auth.id != '' && (" + ruleMasterAdmin + ' || owner_user = @request.auth.id)'
+
+const ruleCreate =
+  "@request.auth.id != '' && @request.auth.nivel_acesso != 'empresario' && @request.body.owner_user = @request.auth.id"
 
 migrate(
   (app) => {
-    if (app.findCollectionByNameOrId('marcas_escritorios')) return
+    // Idempotente: remove a coleção se já existir antes de recriar
+    // (findCollectionByNameOrId lança erro quando não existe, por isso try/catch)
+    try {
+      const existente = app.findCollectionByNameOrId('marcas_escritorios')
+      app.delete(existente)
+    } catch {
+      // coleção ainda não existe — seguir
+    }
 
     const collection = new Collection({
       name: 'marcas_escritorios',
       type: 'base',
-      listRule: REGRA_LEITURA,
-      viewRule: REGRA_LEITURA,
-      createRule: REGRA_CREATE,
-      updateRule: REGRA_ESCRITA,
-      deleteRule: REGRA_ESCRITA,
+      listRule: ruleLeitura,
+      viewRule: ruleLeitura,
+      createRule: ruleCreate,
+      updateRule: ruleEscrita,
+      deleteRule: ruleEscrita,
       fields: [
-        new TextField({ name: 'owner_user', max: 255, required: true }),
-        new TextField({ name: 'escritorio_nome', max: 200, required: true }),
-        new FileField({
+        {
+          name: 'owner_user',
+          type: 'relation',
+          collectionId: '_pb_users_auth_',
+          cascadeDelete: false,
+          maxSelect: 1,
+          required: true,
+        },
+        {
+          name: 'escritorio_nome',
+          type: 'text',
+          max: 200,
+          required: true,
+        },
+        {
           name: 'logo',
+          type: 'file',
           maxSelect: 1,
           maxSize: 2 * 1024 * 1024, // 2MB
           mimeTypes: ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'],
-          protected: true,
-        }),
-        new TextField({ name: 'cor_primaria', max: 20 }),
-        new TextField({ name: 'cor_secundaria', max: 20 }),
-        new TextField({ name: 'cor_acento', max: 20 }),
-        new TextField({ name: 'mensagem_rodape', max: 300 }),
-        new TextField({ name: 'mensagem_topo', max: 200 }),
-        new BoolField({ name: 'ativo' }),
-        { name: 'created', type: 'autodate', onCreate: true, onUpdate: false },
-        { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
+          protected: false,
+        },
+        {
+          name: 'cor_primaria',
+          type: 'text',
+          max: 20,
+          required: false,
+        },
+        {
+          name: 'cor_secundaria',
+          type: 'text',
+          max: 20,
+          required: false,
+        },
+        {
+          name: 'cor_acento',
+          type: 'text',
+          max: 20,
+          required: false,
+        },
+        {
+          name: 'mensagem_rodape',
+          type: 'text',
+          max: 300,
+          required: false,
+        },
+        {
+          name: 'mensagem_topo',
+          type: 'text',
+          max: 200,
+          required: false,
+        },
+        {
+          name: 'ativo',
+          type: 'bool',
+          required: false,
+        },
+        {
+          name: 'created',
+          type: 'autodate',
+          onCreate: true,
+          onUpdate: false,
+        },
+        {
+          name: 'updated',
+          type: 'autodate',
+          onCreate: true,
+          onUpdate: true,
+        },
       ],
       indexes: [
         'CREATE UNIQUE INDEX idx_marcas_escritorios_owner ON marcas_escritorios (owner_user)',
       ],
     })
+
     app.save(collection)
   },
   (app) => {
     try {
-      const collection = app.findCollectionByNameOrId('marcas_escritorios')
-      if (!collection) return
-      app.delete(collection)
-    } catch (_) {}
+      const existente = app.findCollectionByNameOrId('marcas_escritorios')
+      app.delete(existente)
+    } catch {
+      // nada a remover
+    }
   },
 )
