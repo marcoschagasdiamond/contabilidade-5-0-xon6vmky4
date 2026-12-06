@@ -219,12 +219,75 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
     )
   }
 
-  // 2.3.a Receita Federal (normas.receita.fazenda.gov.br — Sijut, JSON opcional via Accept)
+  // 2.3.a Receita Federal (normas.receita.fazenda.gov.br — Sijut: RESPONDE HTML, parse da
+  // tabela de resultados; NÃO existe JSON no endpoint)
   if (!fonteJobAtiva('Receita Federal (Normas RFB)', fontesJobAtivas, fontesJobDesativadas)) {
     console.log('[Radar Tributário][cron] RFB desativada no painel — pulada.')
   } else
     try {
       const notifColRFBJob = $app.findCollectionByNameOrId('notificacoes_tributarias')
+      const decodificarEntidadesHtmlRFBJob = (s) =>
+        String(s || '')
+          .replace(/&nbsp;/gi, ' ')
+          .replace(/&amp;/gi, '&')
+          .replace(/&lt;/gi, '<')
+          .replace(/&gt;/gi, '>')
+          .replace(/&quot;/gi, '"')
+          .replace(/&apos;/gi, "'")
+          .replace(/&#(\d+);/g, function (mEntRFBJob, dEntRFBJob) {
+            try {
+              return String.fromCharCode(parseInt(dEntRFBJob, 10))
+            } catch (errEntRFBJob) {
+              return mEntRFBJob
+            }
+          })
+      const textoPlanoHtmlRFBJob = (html) =>
+        decodificarEntidadesHtmlRFBJob(String(html || '').replace(/<[^>]*>/g, ' '))
+          .replace(/\s+/g, ' ')
+          .trim()
+      const extrairNormasSijutRFBJob = (htmlBruto) => {
+        const htmlSijutJob = String(htmlBruto || '')
+        if (htmlSijutJob.indexOf('<tr') === -1) return null
+        const linhasSijutJob = htmlSijutJob.match(/<tr[\s\S]*?<\/tr>/gi) || []
+        const saidaSijutJob = []
+        for (let lSijutJobIdx = 0; lSijutJobIdx < linhasSijutJob.length; lSijutJobIdx++) {
+          const celulasSijutJob = linhasSijutJob[lSijutJobIdx].match(/<td[\s\S]*?<\/td>/gi) || []
+          if (celulasSijutJob.length < 5) continue
+          const textosCelSijutJob = []
+          for (let cSijutJobIdx = 0; cSijutJobIdx < celulasSijutJob.length; cSijutJobIdx++) {
+            textosCelSijutJob.push(textoPlanoHtmlRFBJob(celulasSijutJob[cSijutJobIdx]))
+          }
+          const tipoAtoSijutJob = textosCelSijutJob[0]
+          const numeroAtoSijutJob = textosCelSijutJob[1]
+          const dataPubSijutJob = textosCelSijutJob[3]
+          const ementaSijutJob = textosCelSijutJob.slice(4).join(' ')
+          if (!tipoAtoSijutJob || !numeroAtoSijutJob || !ementaSijutJob) continue
+          if (/^tipo\s*do\s*ato$/i.test(tipoAtoSijutJob)) continue
+          // Células estruturais: só linhas de norma têm data dd/mm/aaaa e ementa longa
+          if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dataPubSijutJob)) continue
+          if (ementaSijutJob.length < 20) continue
+          const mLinkSijutJob = linhasSijutJob[lSijutJobIdx].match(/<a[^>]+href="([^"]+)"/i)
+          let urlAtoSijutJob = mLinkSijutJob
+            ? decodificarEntidadesHtmlRFBJob(mLinkSijutJob[1]).trim()
+            : ''
+          if (urlAtoSijutJob && urlAtoSijutJob.indexOf('http') !== 0) {
+            urlAtoSijutJob =
+              'https://normas.receita.fazenda.gov.br' +
+              (urlAtoSijutJob.charAt(0) === '/' ? '' : '/') +
+              urlAtoSijutJob
+          }
+          saidaSijutJob.push({
+            sigla: tipoAtoSijutJob,
+            numero: numeroAtoSijutJob,
+            dataPublicacao: dataPubSijutJob,
+            ementa: ementaSijutJob,
+            url:
+              urlAtoSijutJob ||
+              'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action',
+          })
+        }
+        return saidaSijutJob
+      }
       const consultasRFBJob = [
         { termos: 'IBS CBS crédito presumido', tributo: 'IBS/CBS' },
         { termos: 'imposto seletivo IS', tributo: 'IS' },
@@ -234,27 +297,22 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
           const urlRFBJob =
             'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action?optOrdem=Publicacao_DESC&tipoData=2&termoBusca=' +
             encodeURIComponent(consultasRFBJob[rJobIdx].termos)
-          const resRFBJob = consultarComRetryCron(urlRFBJob, 15, 3, 'application/json')
-          let dataRFBJob = {}
-          try {
-            dataRFBJob = JSON.parse(String(resRFBJob.raw || '{}'))
-          } catch (_) {
-            continue // resposta não-JSON (challenge/interstit) — via indisponível nesta tentativa
+          const resRFBJob = consultarComRetryCron(urlRFBJob, 15, 3, 'text/html')
+          const listaRFBJob = extrairNormasSijutRFBJob(String(resRFBJob.raw || ''))
+          if (listaRFBJob === null) {
+            // HTML sem tabela de resultados (challenge/interstit) — via indisponível
+            console.log(
+              '[Radar Tributário][cron] RFB: HTML sem tabela de resultados em "' +
+                consultasRFBJob[rJobIdx].termos +
+                '"',
+            )
+            continue
           }
-          const listaRFBJob =
-            (dataRFBJob && Array.isArray(dataRFBJob.normas) && dataRFBJob.normas) ||
-            (dataRFBJob &&
-              dataRFBJob.Normas &&
-              (Array.isArray(dataRFBJob.Normas.Norma)
-                ? dataRFBJob.Normas.Norma
-                : [dataRFBJob.Normas.Norma])) ||
-            (dataRFBJob && Array.isArray(dataRFBJob.dados) && dataRFBJob.dados) ||
-            []
           for (let nJobIdx = 0; nJobIdx < listaRFBJob.length; nJobIdx++) {
             const normaJob = listaRFBJob[nJobIdx] || {}
-            const siglaJob = String(normaJob.sigla || normaJob.tipoNorma || '').trim()
-            const numJob = String(normaJob.numero || normaJob.numeroNorma || '').trim()
-            const ementaJob = String(normaJob.ementa || normaJob.titulo || '').trim()
+            const siglaJob = String(normaJob.sigla || '').trim()
+            const numJob = String(normaJob.numero || '').trim()
+            const ementaJob = String(normaJob.ementa || '').trim()
             if (!siglaJob || !numJob || !ementaJob) continue
             const textoJob = (siglaJob + ' ' + numJob + ' ' + ementaJob).toUpperCase()
             const pertinenteJob =
@@ -265,9 +323,8 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
               textoJob.includes('CRÉDITO PRESUMIDO') ||
               textoJob.includes('CREDITO PRESUMIDO')
             if (!pertinenteJob) continue
-            const mAnoJob = String(
-              normaJob.ano || normaJob.dataPublicacao || normaJob.data || '',
-            ).match(/\b(20\d{2})\b/)
+            const brutoDataRFBJob = String(normaJob.dataPublicacao || '').trim()
+            const mAnoJob = brutoDataRFBJob.match(/\b(20\d{2})\b/)
             const anoJob = mAnoJob ? parseInt(mAnoJob[1], 10) : 2026
             let jaExisteRFBJob = null
             try {
@@ -279,9 +336,9 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
               )
             } catch (_) {}
             if (!jaExisteRFBJob) {
-              const linkRFBJob = String(normaJob.linkUrl || normaJob.url || '').trim()
-                ? String(normaJob.linkUrl || normaJob.url).trim()
-                : 'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action'
+              const linkRFBJob =
+                String(normaJob.url || '').trim() ||
+                'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action'
               const novaNotifRFBJob = new Record(notifColRFBJob)
               novaNotifRFBJob.set(
                 'titulo',
@@ -325,46 +382,56 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
       console.log('[Radar Tributário][cron] Erro geral na varredura da RFB:', errRFBJob)
     }
 
-  // 2.3.b PGFN (busca oficial do gov.br — JSON público, filtrado para gov.br/pgfn)
+  // 2.3.b PGFN (busca Plone do portal oficial @@search — HTML com âncoras de resultado;
+  // busca.gov.br NÃO existe)
   if (!fonteJobAtiva('PGFN (Normas da Procuradoria)', fontesJobAtivas, fontesJobDesativadas)) {
     console.log('[Radar Tributário][cron] PGFN desativada no painel — pulada.')
   } else
     try {
       const notifColPGFNJob = $app.findCollectionByNameOrId('notificacoes_tributarias')
+      const decodificarEntidadesHtmlPGFNJob = (s) =>
+        String(s || '')
+          .replace(/&nbsp;/gi, ' ')
+          .replace(/&amp;/gi, '&')
+          .replace(/&lt;/gi, '<')
+          .replace(/&gt;/gi, '>')
+          .replace(/&quot;/gi, '"')
+          .replace(/&apos;/gi, "'")
+          .replace(/&#(\d+);/g, function (mEntPGFNJob, dEntPGFNJob) {
+            try {
+              return String.fromCharCode(parseInt(dEntPGFNJob, 10))
+            } catch (errEntPGFNJob) {
+              return mEntPGFNJob
+            }
+          })
+      const textoPlanoHtmlPGFNJob = (html) =>
+        decodificarEntidadesHtmlPGFNJob(String(html || '').replace(/<[^>]*>/g, ' '))
+          .replace(/\s+/g, ' ')
+          .trim()
       const buscasPGFNJob = [
-        { q: 'portaria PGFN IBS CBS reforma tributária', tributo: 'IBS/CBS' },
-        { q: 'resolução PGFN crédito presumido imposto seletivo', tributo: 'Geral' },
+        { q: 'IBS CBS reforma tributária', tributo: 'IBS/CBS' },
+        { q: 'crédito presumido imposto seletivo', tributo: 'Geral' },
+        { q: 'portaria resolução PGFN reforma tributária', tributo: 'IBS/CBS' },
       ]
+      const urlsVistosPGFNJob = []
       for (let bJobIdx = 0; bJobIdx < buscasPGFNJob.length; bJobIdx++) {
         try {
           const urlPGFNJob =
-            'https://busca.gov.br/api/v5/search?q=' +
-            encodeURIComponent(buscasPGFNJob[bJobIdx].q) +
-            '&f=OR&l=1,100&obj=page'
-          const resPGFNJob = consultarComRetryCron(urlPGFNJob, 15, 3, 'application/json')
-          let dataPGFNJob = {}
-          try {
-            dataPGFNJob = JSON.parse(String(resPGFNJob.raw || '{}'))
-          } catch (_) {
-            continue // resposta não-JSON (challenge) — via indisponível nesta tentativa
-          }
-          const listaPGFNJob =
-            (dataPGFNJob &&
-              dataPGFNJob.response &&
-              Array.isArray(dataPGFNJob.response.docs) &&
-              dataPGFNJob.response.docs) ||
-            (dataPGFNJob && Array.isArray(dataPGFNJob.docs) && dataPGFNJob.docs) ||
-            (dataPGFNJob && Array.isArray(dataPGFNJob.resultados) && dataPGFNJob.resultados) ||
-            []
-          for (let dJobIdx = 0; dJobIdx < listaPGFNJob.length; dJobIdx++) {
-            const docJob = listaPGFNJob[dJobIdx] || {}
-            const urlDocJob = String(
-              docJob.url || docJob.link || docJob.u || docJob.id || '',
-            ).trim()
-            if (!urlDocJob || urlDocJob.indexOf('gov.br/pgfn') === -1) continue
-            const tituloJob = String(docJob.title || docJob.titulo || docJob.ti || '').trim()
-            if (!tituloJob) continue
-            const textoPgfnJob = tituloJob.toUpperCase()
+            'https://www.gov.br/pgfn/@@search?SearchableText=' +
+            encodeURIComponent(buscasPGFNJob[bJobIdx].q)
+          const resPGFNJob = consultarComRetryCron(urlPGFNJob, 15, 3, 'text/html')
+          const htmlPGFNJob = String(resPGFNJob.raw || '')
+          const reAncoraPGFNJob = /<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi
+          let ancoraPGFNJob
+          while ((ancoraPGFNJob = reAncoraPGFNJob.exec(htmlPGFNJob)) !== null) {
+            const urlDocJob = decodificarEntidadesHtmlPGFNJob(ancoraPGFNJob[1]).trim()
+            // Só resultados de CONTEÚDO do domínio oficial da PGFN (navegação/âncoras fora)
+            if (!urlDocJob || urlDocJob.indexOf('gov.br/pgfn/pt-br/') === -1) continue
+            if (urlDocJob.indexOf('/@@') !== -1 || urlDocJob.indexOf('busca') !== -1) continue
+            if (urlsVistosPGFNJob.indexOf(urlDocJob) !== -1) continue
+            const tituloJob = textoPlanoHtmlPGFNJob(ancoraPGFNJob[2])
+            if (!tituloJob || tituloJob.length < 8) continue
+            const textoPgfnJob = (tituloJob + ' ' + urlDocJob).toUpperCase()
             const pertinentePgfnJob =
               textoPgfnJob.includes('IBS') ||
               textoPgfnJob.includes('CBS') ||
@@ -375,7 +442,17 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
               textoPgfnJob.includes('REFORMA TRIBUTÁRIA') ||
               textoPgfnJob.includes('REFORMA TRIBUTARIA')
             if (!pertinentePgfnJob) continue
-            const mAnoPgfnJob = tituloJob.match(/\b(20\d{2})\b/)
+            urlsVistosPGFNJob.push(urlDocJob)
+            // A data de publicação vem no fragmento seguinte ao link ("dd/mm/aaaa — descrição")
+            const trechoDepoisPGFNJob = htmlPGFNJob.slice(
+              ancoraPGFNJob.index + ancoraPGFNJob[0].length,
+              ancoraPGFNJob.index + ancoraPGFNJob[0].length + 500,
+            )
+            const mDataPGFNJob = textoPlanoHtmlPGFNJob(trechoDepoisPGFNJob).match(
+              /\b(\d{2}\/\d{2}\/20\d{2})\b/,
+            )
+            const brutoDataPGFNJob = mDataPGFNJob ? mDataPGFNJob[1] : ''
+            const mAnoPgfnJob = (brutoDataPGFNJob + ' ' + tituloJob).match(/\b(20\d{2})\b/)
             let jaExistePGFNJob = null
             try {
               jaExistePGFNJob = $app.findFirstRecordByFilter(
@@ -2038,8 +2115,9 @@ const radarSincronizarHandler = (e) => {
     }
 
     // FONTE: Receita Federal (normas.receita.fazenda.gov.br — webservice Sijut/Consultas
-    // Legislativas, que expõe JSON em sijut2consulta/consulta.action com o param opcional
-    // "Accept: application/json"). Prioridade para termos da Reforma: IBS, CBS, IS,
+    // Legislativas). O endpoint consulta.action RESPONDE HTML (página "Resultado da pesquisa"
+    // com a tabela Tipo do ato / Nº do ato / Órgão / Publicação / Ementa) — NÃO JSON: o parse
+    // extrai as linhas da tabela. Prioridade para termos da Reforma: IBS, CBS, IS,
     // crédito presumido. PULADA sem falha quando desativada no painel (radar_fontes.ativa=false).
     if (!fonteEstaAtiva('Receita Federal (Normas RFB)')) {
       console.log(
@@ -2047,6 +2125,73 @@ const radarSincronizarHandler = (e) => {
       )
     } else
       try {
+        // Helpers de HTML (inline, padrão do arquivo): decodificação de entidades + texto plano.
+        const decodificarEntidadesHtmlRFB = (s) =>
+          String(s || '')
+            .replace(/&nbsp;/gi, ' ')
+            .replace(/&amp;/gi, '&')
+            .replace(/&lt;/gi, '<')
+            .replace(/&gt;/gi, '>')
+            .replace(/&quot;/gi, '"')
+            .replace(/&apos;/gi, "'")
+            .replace(/&#(\d+);/g, function (mEntRFB, dEntRFB) {
+              try {
+                return String.fromCharCode(parseInt(dEntRFB, 10))
+              } catch (errEntRFB) {
+                return mEntRFB
+              }
+            })
+        const textoPlanoHtmlRFB = (html) =>
+          decodificarEntidadesHtmlRFB(String(html || '').replace(/<[^>]*>/g, ' '))
+            .replace(/\s+/g, ' ')
+            .trim()
+        // Parse do HTML do Sijut: cada <tr> da tabela de resultados carrega as células
+        // [Tipo do ato, Nº do ato, Órgão/unidade, Publicação (dd/mm/aaaa), Ementa] e o link do
+        // ato. Retorna null quando o HTML nem sequer tem a tabela (challenge/interstit), para
+        // a fonte degradar como indisponível — nunca inventar dados. Linhas que não têm data
+        // de publicação em formato dia/mês/ano (calendário, paginação) são descartadas.
+        const extrairNormasSijutRFB = (htmlBruto) => {
+          const htmlSijut = String(htmlBruto || '')
+          if (htmlSijut.indexOf('<tr') === -1) return null
+          const linhasSijut = htmlSijut.match(/<tr[\s\S]*?<\/tr>/gi) || []
+          const saidaSijut = []
+          for (let lSijutIdx = 0; lSijutIdx < linhasSijut.length; lSijutIdx++) {
+            const celulasSijut = linhasSijut[lSijutIdx].match(/<td[\s\S]*?<\/td>/gi) || []
+            if (celulasSijut.length < 5) continue
+            const textosCelSijut = []
+            for (let cSijutIdx = 0; cSijutIdx < celulasSijut.length; cSijutIdx++) {
+              textosCelSijut.push(textoPlanoHtmlRFB(celulasSijut[cSijutIdx]))
+            }
+            const tipoAtoSijut = textosCelSijut[0]
+            const numeroAtoSijut = textosCelSijut[1]
+            const dataPubSijut = textosCelSijut[3]
+            const ementaSijut = textosCelSijut.slice(4).join(' ')
+            if (!tipoAtoSijut || !numeroAtoSijut || !ementaSijut) continue
+            // Linha de cabeçalho da tabela ("Tipo do ato / Nº do ato / ...")
+            if (/^tipo\s*do\s*ato$/i.test(tipoAtoSijut)) continue
+            // Células estruturais: só linhas de norma têm data dd/mm/aaaa e ementa longa
+            if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dataPubSijut)) continue
+            if (ementaSijut.length < 20) continue
+            const mLinkSijut = linhasSijut[lSijutIdx].match(/<a[^>]+href="([^"]+)"/i)
+            let urlAtoSijut = mLinkSijut ? decodificarEntidadesHtmlRFB(mLinkSijut[1]).trim() : ''
+            if (urlAtoSijut && urlAtoSijut.indexOf('http') !== 0) {
+              urlAtoSijut =
+                'https://normas.receita.fazenda.gov.br' +
+                (urlAtoSijut.charAt(0) === '/' ? '' : '/') +
+                urlAtoSijut
+            }
+            saidaSijut.push({
+              sigla: tipoAtoSijut,
+              numero: numeroAtoSijut,
+              dataPublicacao: dataPubSijut,
+              ementa: ementaSijut,
+              url:
+                urlAtoSijut ||
+                'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action',
+            })
+          }
+          return saidaSijut
+        }
         const consultasRFB = [
           {
             termos: 'IBS CBS crédito presumido',
@@ -2065,44 +2210,29 @@ const radarSincronizarHandler = (e) => {
             'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action?optOrdem=Publicacao_DESC&tipoData=2&termoBusca=' +
             encodeURIComponent(consultaRFB.termos)
           try {
-            const resRFB = consultarComRetry(urlRFB, 15, 3, 'application/json')
-            rfbOk = true
-            let dataRFB = {}
-            try {
-              dataRFB = JSON.parse(String(resRFB.raw || '{}'))
-            } catch (errParseRFB) {
-              // Resposta veio como HTML (ex.: interstit/challenge) — tratar como indisponível
-              // desta via, sem derrubar as demais consultas da própria fonte.
+            const resRFB = consultarComRetry(urlRFB, 15, 3, 'text/html')
+            const listaNormasRFB = extrairNormasSijutRFB(String(resRFB.raw || ''))
+            if (listaNormasRFB === null) {
+              // Resposta sem tabela de resultados (challenge/interstit) — tratar como
+              // indisponível desta via, sem derrubar as demais consultas da própria fonte.
               console.log(
-                '[Radar Tributário] RFB: resposta não-JSON (possível challenge/interstit) em "' +
+                '[Radar Tributário] RFB: HTML sem tabela de resultados (possível challenge/interstit) em "' +
                   consultaRFB.termos +
-                  '":',
-                errParseRFB,
+                  '"',
               )
-              rfbOk = false
               continue
             }
-            // Envelope tolerante: o webservice varia entre {"normas":[...]},
-            // {"Normas":{"Norma":[...]}} e {"dados":[...]}. Lista simples sempre.
-            const listaNormasRFB =
-              (dataRFB && Array.isArray(dataRFB.normas) && dataRFB.normas) ||
-              (dataRFB &&
-                dataRFB.Normas &&
-                (Array.isArray(dataRFB.Normas.Norma)
-                  ? dataRFB.Normas.Norma
-                  : [dataRFB.Normas.Norma])) ||
-              (dataRFB && Array.isArray(dataRFB.dados) && dataRFB.dados) ||
-              []
+            // A fonte RESPONDEU com a tabela de resultados (mesmo que 0 itens pertinentes)
+            rfbOk = true
             for (let nRFBIdx = 0; nRFBIdx < listaNormasRFB.length; nRFBIdx++) {
               const normaRFB = listaNormasRFB[nRFBIdx] || {}
-              const siglaRFB = String(normaRFB.sigla || normaRFB.tipoNorma || '').trim()
-              const numRFB = String(normaRFB.numero || normaRFB.numeroNorma || '').trim()
-              // Ano extraído da data de publicação quando não vier campo próprio
-              const brutoAnoRFB = String(normaRFB.ano || '').trim()
-              const brutoDataRFB = String(normaRFB.dataPublicacao || normaRFB.data || '').trim()
-              const mAnoRFB = (brutoAnoRFB || brutoDataRFB).match(/\b(20\d{2})\b/)
+              const siglaRFB = String(normaRFB.sigla || '').trim()
+              const numRFB = String(normaRFB.numero || '').trim()
+              // Ano extraído da data de publicação
+              const brutoDataRFB = String(normaRFB.dataPublicacao || '').trim()
+              const mAnoRFB = brutoDataRFB.match(/\b(20\d{2})\b/)
               const anoRFB = mAnoRFB ? mAnoRFB[1] : ''
-              const ementaRFB = String(normaRFB.ementa || normaRFB.titulo || '').trim()
+              const ementaRFB = String(normaRFB.ementa || '').trim()
               if (!siglaRFB || !numRFB || !ementaRFB) continue
               // Filtro de pertinência aos alvos prioritários da Reforma (mesmo padrão do Senado)
               const textoRFB = (siglaRFB + ' ' + numRFB + ' ' + ementaRFB).toUpperCase()
@@ -2116,9 +2246,9 @@ const radarSincronizarHandler = (e) => {
               if (!pertinenteRFB) continue
               rfbRegistros++
               const tituloRFB = `${siglaRFB} nº ${numRFB}${anoRFB ? '/' + anoRFB : ''} — Norma da Receita Federal`
-              const linkRFB = String(normaRFB.linkUrl || normaRFB.url || '').trim()
-                ? String(normaRFB.linkUrl || normaRFB.url).trim()
-                : 'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action'
+              const linkRFB =
+                String(normaRFB.url || '').trim() ||
+                'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action'
               let jaExisteRFB = null
               try {
                 jaExisteRFB = $app.findFirstRecordByFilter(
@@ -2189,60 +2319,67 @@ const radarSincronizarHandler = (e) => {
       )
     } else
       try {
+        // Busca Plone do portal oficial da PGFN (@@search): responde HTML com âncoras de
+        // resultado (título no texto do link e data "dd/mm/aaaa — descrição" logo após).
+        // NÃO existe busca.gov.br/API JSON estável — o parse é das âncoras do HTML, SEMPRE
+        // restritas ao domínio oficial gov.br/pgfn (nada de navegação nem dados inventados).
         const buscasPGFN = [
           {
-            q: 'portaria PGFN IBS CBS reforma tributária',
+            q: 'IBS CBS reforma tributária',
             tributo: 'IBS/CBS',
           },
           {
-            q: 'resolução PGFN crédito presumido imposto seletivo',
+            q: 'crédito presumido imposto seletivo',
             tributo: 'Geral',
           },
+          {
+            q: 'portaria resolução PGFN reforma tributária',
+            tributo: 'IBS/CBS',
+          },
         ]
+        const decodificarEntidadesHtmlPGFN = (s) =>
+          String(s || '')
+            .replace(/&nbsp;/gi, ' ')
+            .replace(/&amp;/gi, '&')
+            .replace(/&lt;/gi, '<')
+            .replace(/&gt;/gi, '>')
+            .replace(/&quot;/gi, '"')
+            .replace(/&apos;/gi, "'")
+            .replace(/&#(\d+);/g, function (mEntPGFN, dEntPGFN) {
+              try {
+                return String.fromCharCode(parseInt(dEntPGFN, 10))
+              } catch (errEntPGFN) {
+                return mEntPGFN
+              }
+            })
+        const textoPlanoHtmlPGFN = (html) =>
+          decodificarEntidadesHtmlPGFN(String(html || '').replace(/<[^>]*>/g, ' '))
+            .replace(/\s+/g, ' ')
+            .trim()
+        // Deduplicação por URL dentro da mesma varredura (as buscas podem se sobrepor)
+        const urlsVistosPGFN = []
         let pgfnOk = false
         let pgfnRegistros = 0
         for (let bIdx = 0; bIdx < buscasPGFN.length; bIdx++) {
           const buscaPGFN = buscasPGFN[bIdx]
           try {
             const urlPGFN =
-              'https://busca.gov.br/api/v5/search?q=' +
-              encodeURIComponent(buscaPGFN.q) +
-              '&f=OR&l=1,100&obj=page'
-            const resPGFN = consultarComRetry(urlPGFN, 15, 3, 'application/json')
-            let dataPGFN = {}
-            try {
-              dataPGFN = JSON.parse(String(resPGFN.raw || '{}'))
-            } catch (errParsePGFN) {
-              console.log(
-                '[Radar Tributário] PGFN: resposta não-JSON (possível challenge) em "' +
-                  buscaPGFN.q +
-                  '":',
-                errParsePGFN,
-              )
-              continue
-            }
+              'https://www.gov.br/pgfn/@@search?SearchableText=' + encodeURIComponent(buscaPGFN.q)
+            const resPGFN = consultarComRetry(urlPGFN, 15, 3, 'text/html')
             pgfnOk = true
-            const listaPGFN =
-              (dataPGFN &&
-                dataPGFN.response &&
-                Array.isArray(dataPGFN.response.docs) &&
-                dataPGFN.response.docs) ||
-              (dataPGFN && Array.isArray(dataPGFN.docs) && dataPGFN.docs) ||
-              (dataPGFN && Array.isArray(dataPGFN.resultados) && dataPGFN.resultados) ||
-              []
-            for (let dPGFNIdx = 0; dPGFNIdx < listaPGFN.length; dPGFNIdx++) {
-              const docPGFN = listaPGFN[dPGFNIdx] || {}
-              const urlDocPGFN = String(
-                docPGFN.url || docPGFN.link || docPGFN.u || docPGFN.id || '',
-              ).trim()
-              // Só documentos que apontam para o domínio oficial da PGFN
-              if (!urlDocPGFN || urlDocPGFN.indexOf('gov.br/pgfn') === -1) continue
-              const tituloDocPGFN = String(
-                docPGFN.title || docPGFN.titulo || docPGFN.ti || '',
-              ).trim()
-              if (!tituloDocPGFN) continue
+            const htmlPGFN = String(resPGFN.raw || '')
+            const reAncoraPGFN = /<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi
+            let ancoraPGFN
+            while ((ancoraPGFN = reAncoraPGFN.exec(htmlPGFN)) !== null) {
+              const urlDocPGFN = decodificarEntidadesHtmlPGFN(ancoraPGFN[1]).trim()
+              // Só resultados de CONTEÚDO do domínio oficial da PGFN (navegação/âncoras fora)
+              if (!urlDocPGFN || urlDocPGFN.indexOf('gov.br/pgfn/pt-br/') === -1) continue
+              if (urlDocPGFN.indexOf('/@@') !== -1 || urlDocPGFN.indexOf('busca') !== -1) continue
+              if (urlsVistosPGFN.indexOf(urlDocPGFN) !== -1) continue
+              const tituloDocPGFN = textoPlanoHtmlPGFN(ancoraPGFN[2])
+              if (!tituloDocPGFN || tituloDocPGFN.length < 8) continue
               // Filtro de pertinência: título precisa citar a Reforma ou os tributos-alvo
-              const textoPGFN = tituloDocPGFN.toUpperCase()
+              const textoPGFN = (tituloDocPGFN + ' ' + urlDocPGFN).toUpperCase()
               const pertinentePGFN =
                 textoPGFN.includes('IBS') ||
                 textoPGFN.includes('CBS') ||
@@ -2253,8 +2390,18 @@ const radarSincronizarHandler = (e) => {
                 textoPGFN.includes('REFORMA TRIBUTÁRIA') ||
                 textoPGFN.includes('REFORMA TRIBUTARIA')
               if (!pertinentePGFN) continue
+              urlsVistosPGFN.push(urlDocPGFN)
               pgfnRegistros++
-              const mAnoPGFN = tituloDocPGFN.match(/\b(20\d{2})\b/)
+              // A data de publicação vem no fragmento seguinte ao link ("dd/mm/aaaa — descrição")
+              const trechoDepoisPGFN = htmlPGFN.slice(
+                ancoraPGFN.index + ancoraPGFN[0].length,
+                ancoraPGFN.index + ancoraPGFN[0].length + 500,
+              )
+              const mDataPGFN = textoPlanoHtmlPGFN(trechoDepoisPGFN).match(
+                /\b(\d{2}\/\d{2}\/20\d{2})\b/,
+              )
+              const brutoDataPGFN = mDataPGFN ? mDataPGFN[1] : ''
+              const mAnoPGFN = (brutoDataPGFN + ' ' + tituloDocPGFN).match(/\b(20\d{2})\b/)
               const anoPGFN = mAnoPGFN ? mAnoPGFN[1] : ''
               let jaExistePGFN = null
               try {
