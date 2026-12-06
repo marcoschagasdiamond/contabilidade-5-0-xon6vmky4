@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useClienteAtivo } from '@/context/ClienteAtivoContext'
 import { useDadosEmpresa } from '@/context/DadosEmpresaContext'
 import { useMarca } from '@/context/MarcaEscritorioContext'
+import { urlLogoMarca } from '@/services/marcaEscritorio'
 import { MARCA_PADRAO_C50 } from '@/types/marcaEscritorio'
 import { SeletorClienteAtivo } from '@/components/clientes/SeletorClienteAtivo'
 import TrilhaDiagnosticoNav from '@/components/diagnosticos/TrilhaDiagnosticoNav'
@@ -60,9 +61,11 @@ export default function DiagnosticoRelatorioConsolidado() {
   const navigate = useNavigate()
   const { clienteAtivo, clienteAtivoId } = useClienteAtivo()
   const { dadosEmpresa: dadosEmpresaSessao, temDadosSalvos } = useDadosEmpresa()
-  // White-label: marca do escritório dono do cliente (fallback = padrão C50)
-  const { marca } = useMarca()
+  // White-label: marca do escritório dono do cliente (fallback = padrão C50).
+  // logoUrl já resolve o nome do arquivo para a URL pública do PocketBase.
+  const { marca, logoUrl } = useMarca()
   const marcaAtiva = marca.ativo ? marca : MARCA_PADRAO_C50
+  const logoMarcaUrl = marca.ativo ? logoUrl : null
 
   const [carregando, setCarregando] = useState(true)
   const [todosDiagnosticos, setTodosDiagnosticos] = useState<DiagnosticoRecord[]>([])
@@ -483,9 +486,9 @@ export default function DiagnosticoRelatorioConsolidado() {
             {/* Cabeçalho com a marca do escritório (white-label). Sem marca ativa,
                 cai no padrão DIAMOND INTELLIGENCE / Contabilidade 5.0. */}
             <div className="flex flex-wrap items-center gap-3">
-              {marcaAtiva.logo ? (
+              {logoMarcaUrl ? (
                 <img
-                  src={marcaAtiva.logo}
+                  src={logoMarcaUrl}
                   alt={`Logo de ${marcaAtiva.escritorio_nome}`}
                   width={120}
                   height={48}

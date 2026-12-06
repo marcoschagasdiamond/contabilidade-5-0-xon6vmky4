@@ -33,6 +33,11 @@ export const MARCA_PADRAO_C50: Omit<MarcaEscritorio, 'id' | 'owner_user' | 'ativ
   mensagem_topo: '',
 }
 
+/** Marca padrão completa (formato de registro) — fallback quando não há marca ativa. */
+export function marcaPadraoCompleta(): MarcaEscritorio {
+  return { ...MARCA_PADRAO_C50, id: '', owner_user: '', logo: '', ativo: false }
+}
+
 export const CORES_PREDEFINIDAS = [
   '#2ECC71',
   '#145A32',

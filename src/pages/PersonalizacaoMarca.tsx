@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useAuth } from '@/context/AuthContext'
 import { useMarca } from '@/context/MarcaEscritorioContext'
-import { MarcaEscritorio, MARCA_PADRAO_C50, CORES_PREDEFINIDAS } from '@/types/marcaEscritorio'
+import {
+  MarcaEscritorio,
+  MARCA_PADRAO_C50,
+  marcaPadraoCompleta,
+  normalizarCorHex,
+  CORES_PREDEFINIDAS,
+} from '@/types/marcaEscritorio'
 import {
   salvarMarca,
   validarImagemLogo,
   obterMarcaDoEscritorioLogado,
+  urlLogoMarca,
 } from '@/services/marcaEscritorio'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,8 +41,7 @@ const ROTULOS_CORES: {
 ]
 
 export default function PersonalizacaoMarca() {
-  const { user } = useAuth()
-  const { recarregar } = useMarca()
+  const { recarregarMarca } = useMarca()
   const { toast } = useToast()
 
   const [carregando, setCarregando] = useState(true)
@@ -56,7 +61,9 @@ export default function PersonalizacaoMarca() {
   const [logoRemovido, setLogoRemovido] = useState(false)
   const [erroLogo, setErroLogo] = useState<string | null>(null)
   const inputArquivoRef = useRef<HTMLInputElement>(null)
-  const inputCorRefs = useRef<Record<string, HTMLInputElement | null>>({})
+
+  // Última marca persistida — fallback para cores digitadas inválidas no salvar.
+  const marcaSalvaRef = useRef<MarcaEscritorio | null>(null)
 
   // Carrega a configuração salva (persistida) ao abrir a tela
   useEffect(() => {
@@ -66,6 +73,7 @@ export default function PersonalizacaoMarca() {
         const marca = await obterMarcaDoEscritorioLogado()
         if (!vivo) return
         if (marca) {
+          marcaSalvaRef.current = marca
           setEscritorioNome(marca.escritorio_nome)
           setCorPrimaria(marca.cor_primaria)
           setCorSecundaria(marca.cor_secundaria)
@@ -117,27 +125,39 @@ export default function PersonalizacaoMarca() {
   }
 
   const salvar = useCallback(async () => {
-    if (!user?.id) return
     setSalvando(true)
     try {
-      const payload = {
-        owner_user: user.id,
+      // Upsert por owner_user (o serviço resolve existente/criação). O arquivo do
+      // logo só é reenviado quando o usuário trocou a imagem nesta sessão.
+      // Hex livre é normalizado para #RRGGBB; inválido cai no valor padrão C50.
+      const resultado = await salvarMarca({
         escritorio_nome: escritorioNome.trim() || MARCA_PADRAO_C50.escritorio_nome,
-        cor_primaria: corPrimaria,
-        cor_secundaria: corSecundaria,
-        cor_acento: corAcento,
+        logo: logoRemovido ? null : logoFile,
+        cor_primaria:
+          normalizarCorHex(corPrimaria) ||
+          normalizarCorHex(marcaSalvaRef.current?.cor_primaria || '') ||
+          MARCA_PADRAO_C50.cor_primaria,
+        cor_secundaria:
+          normalizarCorHex(corSecundaria) ||
+          normalizarCorHex(marcaSalvaRef.current?.cor_secundaria || '') ||
+          MARCA_PADRAO_C50.cor_secundaria,
+        cor_acento:
+          normalizarCorHex(corAcento) ||
+          normalizarCorHex(marcaSalvaRef.current?.cor_acento || '') ||
+          MARCA_PADRAO_C50.cor_acento,
         mensagem_topo: mensagemTopo.trim(),
         mensagem_rodape: mensagemRodape.trim(),
         ativo,
+      })
+      if (!resultado.success || !resultado.marca) {
+        throw new Error(resultado.error || 'Falha ao salvar a marca do escritório.')
       }
-      // Fluxo upsert: se já existe marca, atualiza; senão cria. O arquivo do logo
-      // só é reenviado quando o usuário trocou/removeu a imagem nesta sessão.
-      const existente = await obterMarcaDoEscritorioLogado()
-      await salvarMarca(existente?.id ?? null, payload, logoRemovido ? null : logoFile)
-      await recarregar()
+      marcaSalvaRef.current = resultado.marca
+      await recarregarMarca()
       setSalvoUmaVez(true)
       setLogoFile(null)
       setLogoRemovido(false)
+      setLogoPreview(null)
       toast({
         title: 'Marca salva',
         description: 'A personalização já aparece para os seus clientes no Relatório Consolidado.',
@@ -153,7 +173,6 @@ export default function PersonalizacaoMarca() {
       setSalvando(false)
     }
   }, [
-    user?.id,
     escritorioNome,
     corPrimaria,
     corSecundaria,
@@ -163,8 +182,7 @@ export default function PersonalizacaoMarca() {
     ativo,
     logoFile,
     logoRemovido,
-    logoPreview,
-    recarregar,
+    recarregarMarca,
     toast,
   ])
 
@@ -178,16 +196,19 @@ export default function PersonalizacaoMarca() {
     )
   }
 
-  const marcaPreview = {
-    ...MARCA_PADRAO_C50,
+  // Preview ao vivo: marca persistida como base (logo salvo aparece enquanto não
+  // há upload novo) + campos do formulário por cima.
+  const logoPreviewUrl = logoRemovido ? null : logoPreview || urlLogoMarca(marcaSalvaRef.current)
+  const marcaPreview: MarcaEscritorio = {
+    ...(marcaSalvaRef.current ?? marcaPadraoCompleta()),
     escritorio_nome: escritorioNome.trim() || MARCA_PADRAO_C50.escritorio_nome,
-    cor_primaria: corPrimaria,
-    cor_secundaria: corSecundaria,
-    cor_acento: corAcento,
+    cor_primaria: normalizarCorHex(corPrimaria) || MARCA_PADRAO_C50.cor_primaria,
+    cor_secundaria: normalizarCorHex(corSecundaria) || MARCA_PADRAO_C50.cor_secundaria,
+    cor_acento: normalizarCorHex(corAcento) || MARCA_PADRAO_C50.cor_acento,
     mensagem_topo: mensagemTopo,
     mensagem_rodape: mensagemRodape,
     ativo,
-    logo: logoRemovido ? '' : logoPreview || '',
+    logo: logoPreviewUrl || '',
   }
 
   return (
@@ -352,7 +373,7 @@ export default function PersonalizacaoMarca() {
           {/* Preview ao vivo */}
           <div className="lg:sticky lg:top-6 space-y-3">
             <p className="text-sm font-medium text-slate-700">Preview ao vivo</p>
-            <PreviewMarca marca={marcaPreview} />
+            <PreviewMarca marca={marcaPreview} logoUrl={logoPreviewUrl} />
             <p className="text-xs text-slate-500">
               Simulação de como o cabeçalho e um card do Relatório Consolidado aparecem para o seu
               cliente.
@@ -376,16 +397,16 @@ export default function PersonalizacaoMarca() {
 }
 
 /** Preview ao vivo: cabeçalho + card com a marca aplicada (igual ao do relatório). */
-function PreviewMarca({ marca }: { marca: MarcaEscritorio }) {
+function PreviewMarca({ marca, logoUrl }: { marca: MarcaEscritorio; logoUrl: string | null }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
       <div
         className="px-4 py-3 flex items-center gap-3"
         style={{ backgroundColor: marca.cor_primaria }}
       >
-        {marca.logo ? (
+        {logoUrl ? (
           <img
-            src={marca.logo}
+            src={logoUrl}
             alt={`Logo de ${marca.escritorio_nome}`}
             className="h-9 w-auto max-w-[120px] object-contain rounded bg-white/90 p-0.5"
           />

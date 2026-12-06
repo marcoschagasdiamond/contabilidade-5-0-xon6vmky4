@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T20:30:10.232Z",
+  "generatedAt": "2026-12-06T20:40:06.216Z",
   "collections": [
     {
       "name": "users",
@@ -4098,11 +4098,11 @@
       "name": "marcas_escritorios",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'admin' || @request.auth.role = 'admin' || @request.auth.email = 'marcoschagasdiamond@icloud.com' || owner_user = @request.auth.id)",
-        "view": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'admin' || @request.auth.role = 'admin' || @request.auth.email = 'marcoschagasdiamond@icloud.com' || owner_user = @request.auth.id)",
-        "create": "@request.auth.id != '' && @request.auth.nivel_acesso != 'empresario' && @request.body.owner_user = @request.auth.id",
-        "update": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'admin' || @request.auth.role = 'admin' || @request.auth.email = 'marcoschagasdiamond@icloud.com' || owner_user = @request.auth.id)",
-        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'admin' || @request.auth.role = 'admin' || @request.auth.email = 'marcoschagasdiamond@icloud.com' || owner_user = @request.auth.id)"
+        "list": "@request.auth.id != \"\"",
+        "view": "@request.auth.id != \"\"",
+        "create": "owner_user = @request.auth.id || @request.auth.nivel_acesso = \"master\" || @request.auth.nivel_acesso = \"admin\"",
+        "update": "owner_user = @request.auth.id || @request.auth.nivel_acesso = \"master\" || @request.auth.nivel_acesso = \"admin\"",
+        "delete": "owner_user = @request.auth.id || @request.auth.nivel_acesso = \"master\" || @request.auth.nivel_acesso = \"admin\""
       },
       "fields": [
         {

@@ -4,7 +4,12 @@ import { useAuth } from '@/context/AuthContext'
 import { useClienteAtivo } from '@/context/ClienteAtivoContext'
 import { getClienteEmpresaPorClienteAtivo } from '@/services/clientesEmpresas'
 import { obterMarcaDoEscritorioLogado, obterMarcaPorEscritorioId } from '@/services/marcaEscritorio'
-import { MARCA_PADRAO_C50, urlLogoMarca, type MarcaEscritorio } from '@/types/marcaEscritorio'
+import {
+  MARCA_PADRAO_C50,
+  marcaPadraoCompleta,
+  urlLogoMarca,
+  type MarcaEscritorio,
+} from '@/types/marcaEscritorio'
 
 /**
  * Contexto de marca (white-label).
@@ -21,9 +26,8 @@ import { MARCA_PADRAO_C50, urlLogoMarca, type MarcaEscritorio } from '@/types/ma
  */
 
 export interface MarcaResolvida {
-  marca:
-    | MarcaEscritorio
-    | (typeof MARCA_PADRAO_C50 & { id?: string; owner_user?: string; logo?: string })
+  /** Sempre um MarcaEscritorio completo — fallback = marcaPadraoCompleta() (C50, inativa). */
+  marca: MarcaEscritorio
   logoUrl: string | null
   /** true quando a marca ativa é a de um escritório (não a padrão C50). */
   isWhiteLabel: boolean
@@ -39,7 +43,7 @@ interface MarcaContextType extends MarcaResolvida {
 const MarcaContext = createContext<MarcaContextType | undefined>(undefined)
 
 const MARCA_PADRAO_RESOLVIDA: MarcaResolvida = {
-  marca: { ...MARCA_PADRAO_C50 },
+  marca: marcaPadraoCompleta(),
   logoUrl: null,
   isWhiteLabel: false,
   carregando: true,

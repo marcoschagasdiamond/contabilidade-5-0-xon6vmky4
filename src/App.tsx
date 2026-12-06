@@ -7,7 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { DadosEmpresaProvider } from '@/context/DadosEmpresaContext'
 import { ClienteAtivoProvider } from '@/context/ClienteAtivoContext'
-import { MarcaEscritorioProvider } from '@/context/MarcaEscritorioContext'
+import { MarcaProvider } from '@/context/MarcaEscritorioContext'
 import PersonalizacaoMarca from './pages/PersonalizacaoMarca'
 import Layout from './components/Layout'
 import ScrollToTop from './components/ScrollToTop'
@@ -179,7 +179,7 @@ const App = () => (
     <AuthProvider>
       <TooltipProvider>
         <ClienteAtivoProvider>
-          <MarcaEscritorioProvider>
+          <MarcaProvider>
             <DadosEmpresaProvider>
               <Toaster />
               <Sonner />
@@ -589,7 +589,7 @@ const App = () => (
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </DadosEmpresaProvider>
-          </MarcaEscritorioProvider>
+          </MarcaProvider>
         </ClienteAtivoProvider>
       </TooltipProvider>
     </AuthProvider>

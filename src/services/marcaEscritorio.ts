@@ -1,5 +1,27 @@
 import pb from '@/lib/pocketbase/client'
-import { registroParaMarca, type MarcaEscritorio } from '@/types/marcaEscritorio'
+import {
+  registroParaMarca,
+  urlLogoMarca as urlLogoMarcaDoRegistro,
+  type MarcaEscritorio,
+} from '@/types/marcaEscritorio'
+
+/**
+ * Valida um arquivo de logo no cliente (antes do upload): PNG, JPG, SVG ou
+ * WebP, até 2MB — os mesmos limites do campo `logo` da coleção (migração 0085).
+ * Retorna null quando o arquivo é válido, ou a mensagem de erro.
+ */
+export function validarImagemLogo(arquivo: File): string | null {
+  const TIPOS = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp']
+  const LIMITE = 2 * 1024 * 1024
+  if (!arquivo) return 'Selecione um arquivo de logo.'
+  if (!TIPOS.includes(arquivo.type)) {
+    return 'Formato não suportado. Use PNG, JPG, SVG ou WebP.'
+  }
+  if (arquivo.size > LIMITE) {
+    return 'O logo deve ter no máximo 2MB.'
+  }
+  return null
+}
 
 /**
  * Serviço da marca do escritório (white-label).
@@ -113,6 +135,14 @@ export async function salvarMarcaEscritorio(
       error: err?.response?.message || err?.message || 'Falha ao salvar a marca do escritório.',
     }
   }
+}
+
+/** Alias semântico usado pelas páginas (mesma assinatura do upsert por owner). */
+export const salvarMarca = salvarMarcaEscritorio
+
+/** URL pública do logo do registro (delega para o helper do types). */
+export function urlLogoMarca(marca: MarcaEscritorio | null): string | null {
+  return urlLogoMarcaDoRegistro(marca as Pick<MarcaEscritorio, 'id' | 'logo'> | null)
 }
 
 /** Remove o logo atual da marca do escritório logado. */
