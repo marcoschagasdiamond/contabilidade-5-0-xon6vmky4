@@ -195,6 +195,41 @@ export function QuadroLegislacaoContextualCalculadora({
       </CardHeader>
 
       <CardContent className="p-5 sm:p-6 space-y-4 relative">
+        {/* NOTA DE FUNDAMENTO REGULAMENTAR — Decreto 12.955/2026 + crédito presumido de estoque + TCU */}
+        <div className="rounded-xl border border-[#D4AF37]/50 bg-black/30 p-4 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider bg-[#D4AF37] text-[#07132B]">
+              Nota de Fundamento Regulamentar
+            </span>
+            <span className="text-[10px] font-mono text-slate-400">
+              Decreto 12.955/2026 • DOU 30/04/2026
+            </span>
+          </div>
+          <ul className="text-[11px] sm:text-xs text-slate-300 leading-relaxed space-y-1.5 list-disc pl-4">
+            <li>
+              <strong className="text-white">Regulamento da CBS:</strong> o Decreto 12.955/2026 (DOU
+              30/04/2026) consolida as regras de apuração, crédito e escrituração da CBS usadas como
+              base desta simulação.
+            </li>
+            <li>
+              <strong className="text-white">Crédito presumido de estoque — 9,25%:</strong> sobre o
+              saldo de estoque em <strong className="text-white">31/12/2026</strong> de bens cujo
+              crédito estava concentrado no regime cumulativo, na substituição tributária e no
+              regime monofásico, apropriado em{' '}
+              <strong className="text-white">12 parcelas mensais até 30/06/2027</strong>. O
+              levantamento do inventário nessa data é{' '}
+              <strong className="text-white">exclusivo e obrigatório</strong> — estoque não
+              inventariado em 31/12/2026 não gera crédito.
+            </li>
+            <li>
+              <strong className="text-white">TCU — CBS de referência 11,3468%:</strong> deliberação
+              de <strong className="text-white">28/10/2026</strong> (prazo para fixação definitiva
+              pelo Senado: 15/12/2026), já adotada como parâmetro oficial de CBS do Módulo 1 desta
+              calculadora.
+            </li>
+          </ul>
+        </div>
+
         {carregando ? (
           <div className="py-8 text-center text-xs text-slate-400 font-mono">
             Carregando normas aplicáveis ao perfil...

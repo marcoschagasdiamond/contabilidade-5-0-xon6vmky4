@@ -77,6 +77,23 @@ export default function BlocoPisCofinsRecuperador({
           </div>
         </div>
 
+        {/* NOTA DE TESE REGULAMENTAR — art. 602 do Decreto 12.955/2026 (argumento comercial) */}
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-600 text-white">
+              Tese Regulamentar • Art. 602
+            </span>
+            <span className="text-[10px] font-mono text-emerald-800">Decreto 12.955/2026</span>
+          </div>
+          <p className="text-[11px] text-emerald-900 leading-relaxed">
+            <strong>Créditos de PIS/Cofins sobrevivem à extinção dos tributos:</strong> saldos de
+            PIS/Cofins regularmente escriturados permanecem compensáveis com a CBS, mediante pedido
+            (ou ressarcíveis), mesmo após a extinção desses tributos na Reforma Tributária.
+            Levantamento retroativo de 60 meses com SELIC — o argumento comercial do Bloco 2
+            permanece válido após a transição.
+          </p>
+        </div>
+
         <div className="space-y-4 pt-5">
           {tesesPis.map((tese) => {
             const selecao = tesesSelecionadas[tese.id] || {
