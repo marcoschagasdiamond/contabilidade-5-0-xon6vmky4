@@ -7,10 +7,11 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import {
+import SecaoComentarioNorma, {
   resolverUrlOficial as resolverUrlOficialBase,
   ehRotaInternaApp,
 } from '@/components/legislacao/SecaoComentarioNorma'
+import { derivarChaveNorma } from '@/services/explicadorLegislacao'
 
 export interface NormaParaFicha {
   id?: string
@@ -168,6 +169,29 @@ export default function FichaNormaDetalhada({ norma, aberto, onFechar }: Props) 
               </Button>
             </div>
           )}
+
+          {/* Análise da norma: comentário (o que mudou, impacto por setor, orientações de
+              ajuste) e comparativo antes/depois — ficha institucional seedada (0091) para as
+              normas regulamentadoras da CBS/IBS + comentários do próprio escritório. */}
+          <div className="pt-3 border-t border-slate-200">
+            <SecaoComentarioNorma
+              norma={{
+                titulo: norma.titulo,
+                tipo: norma.tipo || 'Norma',
+                numero: norma.numero || '',
+                ano: norma.ano || '',
+                orgao: norma.orgao || '',
+                ementa: norma.ementa,
+                linkOficial: norma.linkOficial,
+              }}
+              chaveNorma={derivarChaveNorma({
+                titulo: norma.titulo,
+                numero: norma.numero,
+                ano: norma.ano,
+                tributo: norma.tributo,
+              })}
+            />
+          </div>
         </div>
       </DialogContent>
     </Dialog>

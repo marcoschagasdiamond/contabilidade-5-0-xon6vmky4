@@ -112,8 +112,35 @@ const NORMAS_CHAVE_REFORMA: NormaChaveReforma[] = [
     dataPublicacao: '29/04/2026',
     ementa:
       'Consolida o Regulamento da CBS: fato gerador, base de cálculo, créditos, não cumulatividade, regimes especiais e obrigações acessórias; confirma a alíquota de referência de 8,8% e o tratamento do período-teste de 2026 (CBS 0,9% compensável).',
-    linkOficial:
-      'https://www2.camara.leg.br/legin/fed/decret/2026/decreto-12955-29-abril-2026-799019-publicacaooriginal-179077-pe.html',
+    linkOficial: 'https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/D12955.htm',
+  },
+  {
+    id: 'decreto-13194-2026',
+    pilar: 'Regulamento da CBS',
+    titulo: 'Decreto nº 13.194/2026 — Altera o Regulamento da CBS',
+    tipo: 'Decreto Federal',
+    numero: '13.194/2026',
+    ano: 2026,
+    orgao: 'Poder Executivo Federal (DOU)',
+    tributo: 'CBS',
+    dataPublicacao: '02/12/2026',
+    ementa:
+      'Altera o Decreto nº 12.955/2026 (Regulamento da CBS): refina regras de crédito presumido de estoque (9,25% sobre o inventário de 31/12/2026), ordem de extinção de débitos na recepção pelo sistema de apuração, substituição de documento fiscal por erro (art. 61-A), pagamento antecipado com documento fiscal em até 5 dias e compensação dos créditos PIS/Cofins com a CBS (art. 602).',
+    linkOficial: 'https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/D13194.htm',
+  },
+  {
+    id: 'resolucao-cgibs-23-2026',
+    pilar: 'Regulamento do IBS',
+    titulo: 'Resolução CGIBS nº 23/2026 — Altera o Regulamento do IBS (CGIBS 6/2026)',
+    tipo: 'Resolução CGIBS',
+    numero: '23/2026',
+    ano: 2026,
+    orgao: 'Comitê Gestor do IBS (DOU)',
+    tributo: 'IBS',
+    dataPublicacao: '02/12/2026',
+    ementa:
+      'Altera o Regulamento do IBS editado pelo Comitê Gestor (Resolução CGIBS 6/2026): ajusta regras de apuração e compensação do IBS de competência compartilhada — crédito presumido de estoque na parcela do IBS, ordem de extinção de débitos na recepção pelo sistema de apuração e requisitos de documento fiscal no pagamento antecipado — em alinhamento com o Decreto 13.194/2026.',
+    linkOficial: 'https://www.gov.br/repis/pt-br/composicao/comite-gestor-do-ibs-cgibs',
   },
 ]
 

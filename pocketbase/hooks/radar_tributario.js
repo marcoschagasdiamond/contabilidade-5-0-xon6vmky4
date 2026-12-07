@@ -342,42 +342,75 @@ cronAdd('radar-aliquotas-semanal', '0 6 * * 1', () => {
               textoJob.includes('CRÉDITO PRESUMIDO') ||
               textoJob.includes('CREDITO PRESUMIDO')
             if (!pertinenteJob) continue
-            const brutoDataRFBJob = String(normaJob.dataPublicacao || '').trim()
-            const mAnoJob = brutoDataRFBJob.match(/\b(20\d{2})\b/)
-            const anoJob = mAnoJob ? parseInt(mAnoJob[1], 10) : 2026
+            // Decretos do Poder Executivo (ex.: Decreto 13.194/2026, que altera o regulamento
+            // da CBS) aparecem no Sijut da RFB apenas como REPERCUSSÃO — a ementa oficial não
+            // menciona a RFB, e a fonte primária é o Planalto. Reenquadrados como
+            // "Decreto — Planalto": classificação correta, título sem "Norma da Receita
+            // Federal" e link oficial do Planalto para decretos (nº < 15.000, seção atual
+            // _ato2023-2026). Atos de atribuição da RFB (IN, ADI, RGF...) continuam RFB.
+            const ehDecretoExecutivoJob =
+              /^decreto/i.test(siglaJob) && !/decreto\s+de\s/i.test(siglaJob)
+            const fonteRFBJob = ehDecretoExecutivoJob
+              ? 'Decreto — Planalto'
+              : 'Receita Federal (Normas RFB)'
+            const tituloRFBJob = ehDecretoExecutivoJob
+              ? siglaJob +
+                ' nº ' +
+                numJob +
+                (mAnoJob ? '/' + mAnoJob[1] : '') +
+                ' — Decreto — Planalto'
+              : siglaJob +
+                ' nº ' +
+                numJob +
+                (mAnoJob ? '/' + mAnoJob[1] : '') +
+                ' — Norma da Receita Federal'
+            const anoSijutRFBJob = mAnoJob ? parseInt(mAnoJob[1], 10) : 2026
+            let linkRFBJob =
+              String(normaJob.url || '').trim() ||
+              'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action'
+            if (ehDecretoExecutivoJob && anoSijutRFBJob >= 2023 && anoSijutRFBJob <= 2026) {
+              const mNumDecJob = numJob.match(/(\d[\d.]*)/)
+              if (mNumDecJob) {
+                linkRFBJob =
+                  'https://www.planalto.gov.br/ccivil_03/_ato2023-2026/' +
+                  anoSijutRFBJob +
+                  '/decreto/D' +
+                  mNumDecJob[1].replace(/\./g, '') +
+                  '.htm'
+              }
+            }
+            const mensagemRFBJob = ehDecretoExecutivoJob
+              ? (ementaJob + ' ').trim() +
+                'Decreto do Poder Executivo relacionado à Reforma Tributária' +
+                (brutoDataRFBJob ? ', publicado em ' + brutoDataRFBJob : '') +
+                '. Fonte Oficial: ' +
+                linkRFBJob
+              : (ementaJob + ' ').trim() +
+                'Nova norma da Receita Federal relacionada à Reforma Tributária. Fonte Oficial: ' +
+                linkRFBJob
+            const sufixoBuscaJob = ehDecretoExecutivoJob
+              ? fonteRFBJob
+              : 'Receita Federal (Normas RFB)'
             let jaExisteRFBJob = null
             try {
               jaExisteRFBJob = $app.findFirstRecordByFilter(
                 'notificacoes_tributarias',
                 'titulo ~ "' +
                   (siglaJob + ' nº ' + numJob).replace(/\\/g, '\\\\').replace(/"/g, '\\"') +
-                  '" && fonte = "Receita Federal (Normas RFB)"',
+                  '" && fonte = "' +
+                  sufixoBuscaJob +
+                  '"',
               )
             } catch (_) {}
             if (!jaExisteRFBJob) {
-              const linkRFBJob =
-                String(normaJob.url || '').trim() ||
-                'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action'
               const novaNotifRFBJob = new Record(notifColRFBJob)
-              novaNotifRFBJob.set(
-                'titulo',
-                siglaJob +
-                  ' nº ' +
-                  numJob +
-                  (mAnoJob ? '/' + mAnoJob[1] : '') +
-                  ' — Norma da Receita Federal',
-              )
-              novaNotifRFBJob.set(
-                'mensagem',
-                (ementaJob + ' ').trim() +
-                  'Nova norma da Receita Federal relacionada à Reforma Tributária. Fonte Oficial: ' +
-                  linkRFBJob,
-              )
+              novaNotifRFBJob.set('titulo', tituloRFBJob)
+              novaNotifRFBJob.set('mensagem', mensagemRFBJob)
               novaNotifRFBJob.set('tipo', 'legislacao_nova')
               novaNotifRFBJob.set('tributo', consultasRFBJob[rJobIdx].tributo)
-              novaNotifRFBJob.set('ano', anoJob)
-              novaNotifRFBJob.set('fonte', 'Receita Federal (Normas RFB)')
-              novaNotifRFBJob.set('link_acao', '/legislacao')
+              novaNotifRFBJob.set('ano', anoSijutRFBJob)
+              novaNotifRFBJob.set('fonte', fonteRFBJob)
+              novaNotifRFBJob.set('link_acao', ehDecretoExecutivoJob ? linkRFBJob : '/legislacao')
               novaNotifRFBJob.set('lida', false)
               novaNotifRFBJob.set('email_enviado', false)
               $app.save(novaNotifRFBJob)
@@ -2291,35 +2324,65 @@ const radarSincronizarHandler = (e) => {
                 textoRFB.includes('CREDITO PRESUMIDO')
               if (!pertinenteRFB) continue
               rfbRegistros++
-              const tituloRFB = `${siglaRFB} nº ${numRFB}${anoRFB ? '/' + anoRFB : ''} — Norma da Receita Federal`
-              const linkRFB =
+              // Decretos do Executivo (ex.: Decreto 13.194/2026, que altera o regulamento da
+              // CBS) são catalogados no Sijut da RFB por REPERCUSSÃO — a ementa oficial não
+              // menciona a RFB. Reenquadramento para "Decreto — Planalto" (classificação
+              // correta + link oficial do Planalto para decretos da seção _ato2023-2026);
+              // atos de atribuição da RFB (IN, ADI, RGF...) seguem como "Normas RFB".
+              const ehDecretoExecutivoRFB =
+                /^decreto/i.test(siglaRFB) && !/decreto\s+de\s/i.test(siglaRFB)
+              const anoDecRFB = anoRFB ? parseInt(anoRFB, 10) : 2026
+              const fonteRFB = ehDecretoExecutivoRFB
+                ? 'Decreto — Planalto'
+                : 'Receita Federal (Normas RFB)'
+              const tituloRFB = ehDecretoExecutivoRFB
+                ? `${siglaRFB} nº ${numRFB}${anoRFB ? '/' + anoRFB : ''} — Decreto — Planalto`
+                : `${siglaRFB} nº ${numRFB}${anoRFB ? '/' + anoRFB : ''} — Norma da Receita Federal`
+              let linkRFB =
                 String(normaRFB.url || '').trim() ||
                 'https://normas.receita.fazenda.gov.br/sijut2consulta/consulta.action'
+              if (ehDecretoExecutivoRFB && anoDecRFB >= 2023 && anoDecRFB <= 2026) {
+                const mNumDecRFB = numRFB.match(/(\d[\d.]*)/)
+                if (mNumDecRFB) {
+                  linkRFB =
+                    'https://www.planalto.gov.br/ccivil_03/_ato2023-2026/' +
+                    anoDecRFB +
+                    '/decreto/D' +
+                    mNumDecRFB[1].replace(/\./g, '') +
+                    '.htm'
+                }
+              }
+              const mensagemRFB = ehDecretoExecutivoRFB
+                ? (ementaRFB + ' ').trim() +
+                  'Decreto do Poder Executivo relacionado à Reforma Tributária' +
+                  (brutoDataRFB ? ', publicado em ' + brutoDataRFB : '') +
+                  '. Fonte Oficial: ' +
+                  linkRFB
+                : (ementaRFB + ' ').trim() +
+                  'Nova norma da Receita Federal relacionada à Reforma Tributária' +
+                  (brutoDataRFB ? ', publicada em ' + brutoDataRFB : '') +
+                  '. Fonte Oficial: ' +
+                  linkRFB
               let jaExisteRFB = null
               try {
                 jaExisteRFB = $app.findFirstRecordByFilter(
                   'notificacoes_tributarias',
                   'titulo ~ "' +
                     escaparFiltro(siglaRFB + ' nº ' + numRFB) +
-                    '" && fonte = "Receita Federal (Normas RFB)"',
+                    '" && fonte = "' +
+                    fonteRFB +
+                    '"',
                 )
               } catch (_) {}
               if (!jaExisteRFB) {
                 const novaNotifRFB = new Record(notifCol)
                 novaNotifRFB.set('titulo', tituloRFB)
-                novaNotifRFB.set(
-                  'mensagem',
-                  (ementaRFB + ' ').trim() +
-                    'Nova norma da Receita Federal relacionada à Reforma Tributária' +
-                    (brutoDataRFB ? ', publicada em ' + brutoDataRFB : '') +
-                    '. Fonte Oficial: ' +
-                    linkRFB,
-                )
+                novaNotifRFB.set('mensagem', mensagemRFB)
                 novaNotifRFB.set('tipo', 'legislacao_nova')
                 novaNotifRFB.set('tributo', consultaRFB.tributo)
-                novaNotifRFB.set('ano', anoRFB ? parseInt(anoRFB, 10) : 2026)
-                novaNotifRFB.set('fonte', 'Receita Federal (Normas RFB)')
-                novaNotifRFB.set('link_acao', '/legislacao')
+                novaNotifRFB.set('ano', anoDecRFB)
+                novaNotifRFB.set('fonte', fonteRFB)
+                novaNotifRFB.set('link_acao', ehDecretoExecutivoRFB ? linkRFB : '/legislacao')
                 novaNotifRFB.set('lida', false)
                 novaNotifRFB.set('email_enviado', false)
                 $app.save(novaNotifRFB)
