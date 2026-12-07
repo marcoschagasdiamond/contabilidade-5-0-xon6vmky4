@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import {
   pesquisarLegislacao,
@@ -30,6 +30,11 @@ import { derivarChaveNorma } from '@/services/explicadorLegislacao'
 import { CONFIG_CARDS_RADAR_FIXOS, calcularEstadoPrazoCard } from '@/config/radarPrazos'
 import { TarjaPrazoCard } from '@/components/legislacao/TarjaPrazoCard'
 import FichaNormaDetalhada, { NormaParaFicha } from '@/components/legislacao/FichaNormaDetalhada'
+import FiltroAvancadoLegislacao, {
+  EstadoFiltroAvancado,
+  ESTADO_FILTRO_LIMPO,
+  aplicarFiltroAvancado,
+} from '@/components/legislacao/FiltroAvancadoLegislacao'
 
 export default function Legislacao() {
   const { toast } = useToast()
@@ -52,6 +57,18 @@ export default function Legislacao() {
   // Ficha detalhada da norma (Dialog) — disponível para TODAS as normas das 4 seções
   const [normaFicha, setNormaFicha] = useState<NormaParaFicha | null>(null)
   const [fichaAberta, setFichaAberta] = useState(false)
+
+  // Filtro avançado (fonte, tipo, jurisdição, período, tema, ementa) — client-side, combinável
+  const [filtroAvancado, setFiltroAvancado] = useState<EstadoFiltroAvancado>(ESTADO_FILTRO_LIMPO)
+  const limparFiltroAvancado = () => setFiltroAvancado({ ...ESTADO_FILTRO_LIMPO })
+  const filtroAvancadoAtivo =
+    filtroAvancado.busca.trim() !== '' ||
+    filtroAvancado.fonte !== 'TODAS' ||
+    filtroAvancado.tipo !== 'TODOS' ||
+    filtroAvancado.jurisdicao !== 'TODAS' ||
+    filtroAvancado.tema !== 'TODOS' ||
+    filtroAvancado.dataDe !== '' ||
+    filtroAvancado.dataAte !== ''
 
   const abrirFichaNorma = (norma: NormaParaFicha) => {
     setNormaFicha(norma)
@@ -702,9 +719,70 @@ export default function Legislacao() {
       alertaVencimento: 'Fase muda em 2027',
     },
   ]
-  // Divisão: Legislações Chave da Reforma (Fixas) vs Outras Normas Encontradas
-  const normasChave = itens.filter((i) => i.destaque)
-  const outrasNormas = itens.filter((i) => !i.destaque)
+  // Filtro avançado aplicado ao acervo completo (client-side, E lógico):
+  // jurisprudências-chave (estáticas) + legislações-chave por tributo + acervo do endpoint.
+  const acervoBase: ItemLegislacao[] = useMemo(() => {
+    const legislacoesChave: ItemLegislacao[] = LEGISLACOES_CHAVE_POR_TRIBUTO.map((lc) => ({
+      id: `leg-chave-${lc.ano}-${lc.numero}`,
+      titulo: lc.titulo,
+      tipo: lc.tipo,
+      numero: lc.numero,
+      ano: lc.ano,
+      orgao: lc.orgao,
+      tributo: lc.tributo,
+      dataPublicacao: `${lc.ano}`,
+      ementa: lc.ementa,
+      linkOficial: lc.linkOficial,
+      destaque: true,
+      categoria: 'legislacao',
+      etiquetas: { tributos: [lc.tributo] },
+    }))
+    const jurisprudencias: ItemLegislacao[] = JURISPRUDENCIAS_CHAVE_RECUPERACAO.map((t) => ({
+      id: t.id,
+      titulo: t.teseNumero,
+      tipo: 'Jurisprudência',
+      numero: String(t.teseNumero || ''),
+      ano: t.ano,
+      orgao: t.tribunal,
+      tributo: t.tributo,
+      dataPublicacao: t.dataJulgamento,
+      dataJulgamento: t.dataJulgamento,
+      ementa: t.ementa,
+      linkOficial: t.linkOficial,
+      destaque: true,
+      categoria: 'jurisprudencia',
+      etiquetas: { tributos: t.etiquetas?.tributos?.length ? t.etiquetas.tributos : [t.tributo] },
+    }))
+    return [...jurisprudencias, ...legislacoesChave, ...itens]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itens])
+
+  const acervoFiltrado = useMemo(
+    () => aplicarFiltroAvancado(acervoBase, filtroAvancado),
+    [acervoBase, filtroAvancado],
+  )
+  const idsJurisprudencias = useMemo(
+    () => new Set(JURISPRUDENCIAS_CHAVE_RECUPERACAO.map((t) => t.id)),
+    [],
+  )
+  const idsLegislacoesChave = useMemo(
+    () => new Set(LEGISLACOES_CHAVE_POR_TRIBUTO.map((lc) => `leg-chave-${lc.ano}-${lc.numero}`)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+  // Divisão das seções: filtra as coleções ORIGINAIS pelos ids que sobreviveram
+  // ao filtro avançado — assim cada seção continua rendendo seu próprio formato de card.
+  const idsSobreviventes = useMemo(() => new Set(acervoFiltrado.map((i) => i.id)), [acervoFiltrado])
+  const jurisprudenciasFiltradas = JURISPRUDENCIAS_CHAVE_RECUPERACAO.filter((t) =>
+    idsSobreviventes.has(t.id),
+  )
+  const legislacoesChaveFiltradas = LEGISLACOES_CHAVE_POR_TRIBUTO.filter((lc) =>
+    idsSobreviventes.has(`leg-chave-${lc.ano}-${lc.numero}`),
+  )
+  const normasChave = jurisprudenciasFiltradas
+  const outrasNormas = acervoFiltrado.filter(
+    (i) => !idsJurisprudencias.has(i.id) && !idsLegislacoesChave.has(i.id),
+  )
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 pb-20">
@@ -1619,6 +1697,33 @@ export default function Legislacao() {
           </CardContent>
         </Card>
 
+        {/* FILTRO AVANÇADO DO ACERVO — fonte, tipo, jurisdição, período, tema e ementa (combináveis) */}
+        <FiltroAvancadoLegislacao
+          itens={acervoBase}
+          filtro={filtroAvancado}
+          onChange={setFiltroAvancado}
+          onLimpar={limparFiltroAvancado}
+        />
+        {filtroAvancadoAtivo && acervoFiltrado.length === 0 && !carregando && (
+          <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-8 text-center space-y-2">
+            <p className="font-heading font-bold text-sm text-[#07132B]">
+              Nenhuma norma corresponde aos filtros combinados.
+            </p>
+            <p className="text-xs text-slate-500">
+              Ajuste os filtros ou limpe-os para reexibir todo o acervo.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={limparFiltroAvancado}
+              className="text-xs font-bold"
+            >
+              Limpar filtros
+            </Button>
+          </div>
+        )}
+
         {/* SEÇÃO FIXA: JURISPRUDÊNCIA-CHAVE PARA RECUPERAÇÃO DE CRÉDITOS (PADRÃO DIAMOND GROUP, SEM ÍCONES) */}
         <section aria-labelledby="titulo-jurisprudencia-chave" className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b-2 border-[#D4AF37] gap-2">
@@ -1635,7 +1740,7 @@ export default function Legislacao() {
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-mono font-bold bg-[#07132B] text-[#D4AF37] px-3 py-1.5 rounded-xl border border-[#D4AF37]/40">
-                {JURISPRUDENCIAS_CHAVE_RECUPERACAO.length} teses geradoras de crédito
+                {jurisprudenciasFiltradas.length} teses geradoras de crédito
               </span>
               <Link
                 to="/recuperador-creditos"
@@ -1658,7 +1763,7 @@ export default function Legislacao() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {JURISPRUDENCIAS_CHAVE_RECUPERACAO.map((tese) => {
+            {jurisprudenciasFiltradas.map((tese) => {
               return (
                 <div
                   key={tese.id}
@@ -1823,105 +1928,98 @@ export default function Legislacao() {
           </div>
         </section>
 
-        {/* SEÇÃO 1: LEGISLAÇÃO-CHAVE DA REFORMA TRIBUTÁRIA (FIXA E OBRIGATÓRIA) */}
-        <section className="space-y-4">
-          <div className="flex items-center justify-between pb-2 border-b-2 border-[#D4AF37]">
-            <div>
-              <span className="text-[11px] uppercase tracking-wider font-bold text-[#D4AF37]">
-                Marco Legal Fundamental
+          {/* SEÇÃO 1: LEGISLAÇÃO-CHAVE DA REFORMA TRIBUTÁRIA (FIXA E OBRIGATÓRIA) */}
+          <section className="space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b-2 border-[#D4AF37]">
+              <div>
+                <span className="text-[11px] uppercase tracking-wider font-bold text-[#D4AF37]">
+                  Marco Legal Fundamental
+                </span>
+                <h2 className="text-xl sm:text-2xl font-heading font-extrabold text-[#07132B]">
+                  Legislação-Chave da Reforma Tributária
+                </h2>
+              </div>
+              <span className="text-xs font-mono font-bold bg-[#07132B] text-white px-3 py-1 rounded-lg">
+                {normasChaveFiltradas.length} normas fundamentais
               </span>
-              <h2 className="text-xl sm:text-2xl font-heading font-extrabold text-[#07132B]">
-                Legislação-Chave da Reforma Tributária
-              </h2>
             </div>
-            <span className="text-xs font-mono font-bold bg-[#07132B] text-white px-3 py-1 rounded-lg">
-              {normasChave.length} normas fundamentais
-            </span>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {normasChave.map((norma) => (
-              <div
-                key={norma.id}
-                className="bg-white rounded-2xl border-2 border-slate-200 hover:border-[#D4AF37] shadow-sm hover:shadow-md transition-all p-5 flex flex-col justify-between space-y-3"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {normasChaveFiltradas.map((item, idx) => (
+                <div
+                  key={`${item.id}-${idx}`}
+                  className="bg-white rounded-xl border-2 border-[#07132B]/15 hover:border-[#D4AF37] shadow-sm hover:shadow-lg transition-all p-5 flex flex-col justify-between space-y-3"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#07132B] text-[#D4AF37]">
+                          {item.tributo}
+                        </span>
+                        {item.pilar && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-sky-50 text-sky-800 border border-sky-200">
+                            {item.pilar}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] font-mono font-semibold text-slate-500">
+                        Ano: {item.ano}
+                      </span>
+                    </div>
+
+                    <h3 className="font-heading font-bold text-sm sm:text-base text-[#07132B] leading-snug">
                       <button
                         type="button"
-                        onClick={() => abrirFichaNorma(norma)}
-                        className="px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#07132B] text-[#D4AF37] hover:bg-[#0d2249] transition-colors"
-                        aria-label={`Abrir ficha detalhada da norma ${norma.tipo} ${norma.numero}`}
+                        onClick={() => abrirFichaNorma(item)}
+                        className="text-left w-full underline decoration-1 underline-offset-4 decoration-transparent hover:decoration-[#D4AF37] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 rounded transition-colors"
+                        aria-label={`Abrir ficha detalhada da norma ${item.titulo}`}
                       >
-                        {norma.tipo}
+                        {item.titulo}
                       </button>
-                      {norma.alertaVencimento && (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#07132B]/10 text-[#07132B] border border-[#07132B]/20">
-                          {norma.alertaVencimento}
-                        </span>
-                      )}
+                    </h3>
+
+                    <p className="text-xs text-slate-600 leading-relaxed">{item.ementa}</p>
+                  </div>
+
+                  <div className="space-y-3 pt-2 border-t border-slate-100">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-[11px] font-medium text-slate-500">{item.orgao}</span>
+                      <a
+                        href={item.linkOficial}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-[#07132B] hover:text-[#D4AF37] underline decoration-1 underline-offset-2 transition-colors"
+                      >
+                        Texto Integral →
+                      </a>
                     </div>
-                    <span className="text-xs font-mono font-bold text-slate-500">
-                      {norma.dataPublicacao}
-                    </span>
+
+                    {/* Botão e Bloco "Gerar Explicação" — Legislação-Chave da Reforma */}
+                    <CardExplicacaoLegislacao
+                      compacto
+                      norma={{
+                        chave_norma: derivarChaveNorma({
+                          titulo: item.titulo,
+                          numero: item.numero,
+                          ano: item.ano,
+                          tributo: item.tributo,
+                        }),
+                        titulo: item.titulo,
+                        ementa: item.ementa,
+                        tipo: item.tipo,
+                        numero: item.numero,
+                        ano: item.ano,
+                        tributo: item.tributo,
+                        orgao: item.orgao,
+                        link_oficial: item.linkOficial,
+                      }}
+                    />
                   </div>
-
-                  <h3 className="font-heading font-bold text-base text-[#07132B] leading-tight">
-                    <button
-                      type="button"
-                      onClick={() => abrirFichaNorma(norma)}
-                      className="text-left w-full underline decoration-1 underline-offset-4 decoration-transparent hover:decoration-[#D4AF37] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 rounded transition-colors"
-                      aria-label={`Abrir ficha detalhada da norma ${norma.titulo}`}
-                    >
-                      {norma.titulo}
-                    </button>
-                  </h3>
-
-                  <p className="text-xs text-slate-500 font-medium">
-                    Órgão: <span className="text-slate-700 font-semibold">{norma.orgao}</span>
-                  </p>
-
-                  <p className="text-xs text-slate-600 leading-relaxed pt-1">{norma.ementa}</p>
                 </div>
+              ))}
+            </div>
+          </section>
 
-                <div className="space-y-3 pt-2 border-t border-slate-100">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono text-[11px] font-bold text-[#07132B]">
-                      Tributo: {norma.tributo}
-                    </span>
-                    <a
-                      href={norma.linkOficial}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-bold text-[#07132B] hover:text-[#D4AF37] underline decoration-1 underline-offset-2 transition-colors"
-                    >
-                      Acessar Texto Oficial →
-                    </a>
-                  </div>
-
-                  {/* Botão e Bloco "Gerar Explicação" — Reforma Tributária */}
-                  <CardExplicacaoLegislacao
-                    norma={{
-                      chave_norma: derivarChaveNorma(norma),
-                      titulo: norma.titulo,
-                      ementa: norma.ementa,
-                      tipo: norma.tipo,
-                      numero: norma.numero,
-                      ano: norma.ano,
-                      tributo: norma.tributo,
-                      orgao: norma.orgao,
-                      link_oficial: norma.linkOficial,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* SEÇÃO 2: LEGISLAÇÃO-CHAVE POR TRIBUTO (SISTEMA TRIBUTÁRIO ATUAL / ESTATUTOS) */}
-        <section className="space-y-4">
           <div className="flex items-center justify-between pb-2 border-b-2 border-slate-300">
             <div>
               <span className="text-[11px] uppercase tracking-wider font-bold text-slate-500">
@@ -1932,13 +2030,7 @@ export default function Legislacao() {
               </h2>
             </div>
             <span className="text-xs font-mono font-bold bg-slate-800 text-white px-3 py-1 rounded-lg">
-              {
-                LEGISLACOES_CHAVE_POR_TRIBUTO.filter((item) => {
-                  if (filtroTributo === 'TODOS' || filtroTributo === 'GERAL') return true
-                  return item.tributo.toUpperCase() === filtroTributo.toUpperCase()
-                }).length
-              }{' '}
-              normas de referência
+              {legislacoesChaveFiltradas.length} normas de referência
             </span>
           </div>
 
@@ -1949,10 +2041,7 @@ export default function Legislacao() {
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {LEGISLACOES_CHAVE_POR_TRIBUTO.filter((item) => {
-              if (filtroTributo === 'TODOS' || filtroTributo === 'GERAL') return true
-              return item.tributo.toUpperCase() === filtroTributo.toUpperCase()
-            }).map((item, idx) => (
+            {legislacoesChaveFiltradas.map((item, idx) => (
               <div
                 key={`${item.tributo}-${idx}`}
                 className="bg-white rounded-xl border border-slate-200 hover:border-[#D4AF37] shadow-sm hover:shadow-md transition-all p-4 flex flex-col justify-between space-y-3"
