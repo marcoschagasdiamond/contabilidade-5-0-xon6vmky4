@@ -24,17 +24,17 @@ function derivarChaveNorma(item) {
 }
 
 migrate(
-  (db) => {
-    const agora = new Date().toISOString().replace('T', ' ').slice(0, 19) + '.000Z'
-
+  (app) => {
     // ---- 1) LC 239/2026: link_acao interno -> URL oficial do DOU ----
-    const lc239 = db
-      .collection('notificacoes_tributarias')
-      .getFirstListItem("titulo ~ '239' && link_acao = '/legislacao'")
-    if (lc239) {
-      db.collection('notificacoes_tributarias').update(lc239.id, {
-        link_acao: URL_DOU_LC239,
-      })
+    try {
+      const lc239 = app.findFirstRecordByFilter(
+        'notificacoes_tributarias',
+        "titulo ~ '239' && link_acao = '/legislacao'",
+      )
+      lc239.set('link_acao', URL_DOU_LC239)
+      app.save(lc239)
+    } catch (_) {
+      // Ocorrência inexistente (ou já corrigida) — idempotente.
     }
 
     // ---- 2) Fichas dos decretos: conteúdo correto por norma ----
@@ -99,7 +99,6 @@ ORIENTAÇÕES DE AJUSTE:
 • Confirma compensação dos créditos PIS/Cofins com a CBS (art. 602) e requisito agro de 30%.`,
     }
 
-    const fichas = db.collection('radar_normas_fichas')
     const correcoes = [
       {
         chave: derivarChaveNorma({
@@ -125,29 +124,26 @@ ORIENTAÇÕES DE AJUSTE:
 
     for (const c of correcoes) {
       try {
-        const ficha = fichas.getFirstListItem(`chave_norma = "${c.chave}"`)
-        fichas.update(ficha.id, {
-          comentario: c.comentario,
-          regra_antiga: c.comparativo.regra_antiga,
-          regra_nova: c.comparativo.regra_nova,
-          updated: agora,
+        const ficha = app.findFirstRecordByFilter('radar_normas_fichas', 'chave_norma = {:chave}', {
+          chave: c.chave,
         })
+        ficha.set('comentario', c.comentario)
+        ficha.set('regra_antiga', c.comparativo.regra_antiga)
+        ficha.set('regra_nova', c.comparativo.regra_nova)
+        app.save(ficha)
       } catch (_) {
         // Ficha não existe (ou já corrigida por outra via) — nada a fazer, idempotente.
       }
     }
   },
-  (db) => {
+  (app) => {
     // Down: rollback da correção da LC 239 de volta à rota interna original
     try {
-      const lc239 = db
-        .collection('notificacoes_tributarias')
-        .getFirstListItem(`link_acao = "${URL_DOU_LC239}"`)
-      if (lc239) {
-        db.collection('notificacoes_tributarias').update(lc239.id, {
-          link_acao: '/legislacao',
-        })
-      }
+      const lc239 = app.findFirstRecordByFilter('notificacoes_tributarias', 'link_acao = {:url}', {
+        url: URL_DOU_LC239,
+      })
+      lc239.set('link_acao', '/legislacao')
+      app.save(lc239)
     } catch (_) {
       /* registro inexistente — nada a reverter */
     }
