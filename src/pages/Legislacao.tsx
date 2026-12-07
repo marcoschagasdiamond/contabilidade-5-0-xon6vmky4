@@ -29,6 +29,7 @@ import SecaoDuplaAcaoFinal from '@/components/common/SecaoDuplaAcaoFinal'
 import { derivarChaveNorma } from '@/services/explicadorLegislacao'
 import { CONFIG_CARDS_RADAR_FIXOS, calcularEstadoPrazoCard } from '@/config/radarPrazos'
 import { TarjaPrazoCard } from '@/components/legislacao/TarjaPrazoCard'
+import FichaNormaDetalhada, { NormaParaFicha } from '@/components/legislacao/FichaNormaDetalhada'
 
 export default function Legislacao() {
   const { toast } = useToast()
@@ -47,6 +48,15 @@ export default function Legislacao() {
   const [carregandoParametros, setCarregandoParametros] = useState(true)
   const [notificacoesRadar, setNotificacoesRadar] = useState<NotificacaoTributaria[]>([])
   const [carregandoNotificacoes, setCarregandoNotificacoes] = useState(true)
+
+  // Ficha detalhada da norma (Dialog) — disponível para TODAS as normas das 4 seções
+  const [normaFicha, setNormaFicha] = useState<NormaParaFicha | null>(null)
+  const [fichaAberta, setFichaAberta] = useState(false)
+
+  const abrirFichaNorma = (norma: NormaParaFicha) => {
+    setNormaFicha(norma)
+    setFichaAberta(true)
+  }
 
   // Estados dinâmicos de prazo/prorrogação para os 5 cards fixos do Radar
   const estadoCancelamentoNf = calcularEstadoPrazoCard(CONFIG_CARDS_RADAR_FIXOS.cancelamentoNf)
@@ -1625,8 +1635,49 @@ export default function Legislacao() {
 
                     <div>
                       <h3 className="font-heading font-extrabold text-base sm:text-lg text-[#07132B] leading-snug">
-                        {tese.teseNumero}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            abrirFichaNorma({
+                              id: tese.id,
+                              titulo: tese.teseNumero,
+                              tipo: `Jurisprudência / ${tese.tribunal}`,
+                              numero: tese.teseNumero,
+                              ano: tese.ano,
+                              orgao: tese.tribunal,
+                              dataJulgamento: tese.dataJulgamento,
+                              tributo: tese.tributo,
+                              ementa: tese.ementa,
+                              linkOficial: tese.linkOficial,
+                            })
+                          }
+                          className="text-left w-full underline decoration-1 underline-offset-4 decoration-transparent hover:decoration-[#D4AF37] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 rounded transition-colors"
+                          aria-label={`Abrir ficha detalhada da tese ${tese.teseNumero}`}
+                        >
+                          {tese.teseNumero}
+                        </button>
                       </h3>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          abrirFichaNorma({
+                            id: tese.id,
+                            titulo: tese.teseNumero,
+                            tipo: `Jurisprudência / ${tese.tribunal}`,
+                            numero: tese.teseNumero,
+                            ano: tese.ano,
+                            orgao: tese.tribunal,
+                            dataJulgamento: tese.dataJulgamento,
+                            tributo: tese.tributo,
+                            ementa: tese.ementa,
+                            linkOficial: tese.linkOficial,
+                          })
+                        }
+                        className="mt-1 w-fit text-[10px] font-mono font-bold uppercase tracking-wider text-[#07132B] bg-amber-400/15 hover:bg-amber-400/25 border border-[#D4AF37]/40 px-2 py-0.5 rounded transition-colors"
+                        aria-label={`Abrir ficha detalhada da tese ${tese.teseNumero}`}
+                      >
+                        Ficha detalhada
+                      </button>
                       <p className="text-[11px] font-mono text-[#D4AF37] font-semibold mt-0.5">
                         {tese.impactoEconomico}
                       </p>
@@ -1746,9 +1797,14 @@ export default function Legislacao() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#07132B] text-[#D4AF37]">
+                      <button
+                        type="button"
+                        onClick={() => abrirFichaNorma(norma)}
+                        className="px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#07132B] text-[#D4AF37] hover:bg-[#0d2249] transition-colors"
+                        aria-label={`Abrir ficha detalhada da norma ${norma.tipo} ${norma.numero}`}
+                      >
                         {norma.tipo}
-                      </span>
+                      </button>
                       {norma.alertaVencimento && (
                         <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#07132B]/10 text-[#07132B] border border-[#07132B]/20">
                           {norma.alertaVencimento}
@@ -1761,7 +1817,14 @@ export default function Legislacao() {
                   </div>
 
                   <h3 className="font-heading font-bold text-base text-[#07132B] leading-tight">
-                    {norma.titulo}
+                    <button
+                      type="button"
+                      onClick={() => abrirFichaNorma(norma)}
+                      className="text-left w-full underline decoration-1 underline-offset-4 decoration-transparent hover:decoration-[#D4AF37] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 rounded transition-colors"
+                      aria-label={`Abrir ficha detalhada da norma ${norma.titulo}`}
+                    >
+                      {norma.titulo}
+                    </button>
                   </h3>
 
                   <p className="text-xs text-slate-500 font-medium">
@@ -1861,7 +1924,14 @@ export default function Legislacao() {
                   </div>
 
                   <h3 className="font-heading font-bold text-sm text-[#07132B] leading-snug">
-                    {item.titulo}
+                    <button
+                      type="button"
+                      onClick={() => abrirFichaNorma(item)}
+                      className="text-left w-full underline decoration-1 underline-offset-4 decoration-transparent hover:decoration-[#D4AF37] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 rounded transition-colors"
+                      aria-label={`Abrir ficha detalhada da norma ${item.titulo}`}
+                    >
+                      {item.titulo}
+                    </button>
                   </h3>
 
                   <div className="text-[11px] font-semibold text-[#D4AF37] bg-slate-50 px-2 py-1 rounded border border-slate-100">
@@ -1930,7 +2000,14 @@ export default function Legislacao() {
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-[#07132B]">{norma.titulo}</span>
+                      <button
+                        type="button"
+                        onClick={() => abrirFichaNorma(norma)}
+                        className="font-bold text-sm text-[#07132B] hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 rounded"
+                        aria-label={`Abrir ficha detalhada da norma ${norma.titulo}`}
+                      >
+                        {norma.titulo}
+                      </button>
                       {norma.alertaVencimento && (
                         <span className="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-[#D4AF37]/15 text-[#07132B] border border-[#D4AF37]/40">
                           {norma.alertaVencimento}
@@ -1987,6 +2064,16 @@ export default function Legislacao() {
           id="legislacao-acoes-finais"
           titulo="Dúvidas sobre o Impacto das Normas no seu Negócio?"
           subtitulo="Solicite uma proposta personalizada de assessoria e monitoramento normativo ou agende uma reunião reservada com nosso especialista tributário."
+        />
+
+        {/* FICHA DETALHADA DA NORMA — vale para TODAS as normas (acervo, Senado/Câmara, jurisprudência) */}
+        <FichaNormaDetalhada
+          norma={normaFicha}
+          aberto={fichaAberta}
+          onFechar={() => {
+            setFichaAberta(false)
+            setNormaFicha(null)
+          }}
         />
       </main>
     </div>
