@@ -1400,9 +1400,60 @@ export default function Legislacao() {
                               )}
                             </div>
 
-                            <h4 className="font-heading font-bold text-sm sm:text-base text-white leading-snug">
-                              {notif.titulo}
-                            </h4>
+                            <h3 className="font-heading font-bold text-sm sm:text-base text-white leading-snug">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  abrirFichaNorma({
+                                    titulo: notif.titulo,
+                                    tipo:
+                                      notif.tipo === 'aliquota_nova'
+                                        ? 'Nova Alíquota Detectada'
+                                        : notif.tipo === 'alerta_senado'
+                                          ? 'Alerta do Senado'
+                                          : notif.tipo === 'tese_jurisprudencia'
+                                            ? 'Jurisprudência Favorável'
+                                            : 'Legislação Nova',
+                                    numero: '',
+                                    ano: notif.ano || '',
+                                    orgao: notif.fonte || '',
+                                    tributo: notif.tributo || '',
+                                    ementa: notif.mensagem || '',
+                                    linkOficial: notif.link_acao || '',
+                                  })
+                                }
+                                className="text-left w-full underline decoration-1 underline-offset-4 decoration-transparent hover:decoration-[#D4AF37] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2 rounded transition-colors"
+                                aria-label={`Abrir ficha detalhada da norma ${notif.titulo}`}
+                              >
+                                {notif.titulo}
+                              </button>
+                            </h3>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                abrirFichaNorma({
+                                  titulo: notif.titulo,
+                                  tipo:
+                                    notif.tipo === 'aliquota_nova'
+                                      ? 'Nova Alíquota Detectada'
+                                      : notif.tipo === 'alerta_senado'
+                                        ? 'Alerta do Senado'
+                                        : notif.tipo === 'tese_jurisprudencia'
+                                          ? 'Jurisprudência Favorável'
+                                          : 'Legislação Nova',
+                                  numero: '',
+                                  ano: notif.ano || '',
+                                  orgao: notif.fonte || '',
+                                  tributo: notif.tributo || '',
+                                  ementa: notif.mensagem || '',
+                                  linkOficial: notif.link_acao || '',
+                                })
+                              }
+                              className="w-fit text-[10px] font-mono font-bold uppercase tracking-wider text-[#D4AF37] bg-white/10 hover:bg-white/20 border border-[#D4AF37]/40 px-2 py-0.5 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-2"
+                              aria-label={`Abrir ficha detalhada da norma ${notif.titulo}`}
+                            >
+                              Ficha detalhada
+                            </button>
 
                             {typeof notif.aliquota === 'number' && (
                               <div className="inline-flex items-baseline gap-1.5 px-2.5 py-1 rounded-lg bg-[#07132B] border border-[#D4AF37]/40">
