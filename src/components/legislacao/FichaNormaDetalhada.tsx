@@ -7,7 +7,10 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { resolverUrlOficial } from '@/components/legislacao/SecaoComentarioNorma'
+import {
+  resolverUrlOficial as resolverUrlOficialBase,
+  ehRotaInternaApp,
+} from '@/components/legislacao/SecaoComentarioNorma'
 
 export interface NormaParaFicha {
   id?: string
@@ -33,29 +36,18 @@ interface Props {
 export function resolverUrlNorma(url: string, orgao: string): string {
   const bruta = (url || '').trim()
   if (!bruta || bruta === 'null' || bruta === 'undefined') return ''
+  // Rota interna do app (ex. link_acao '/legislacao', '/recuperador-creditos'):
+  // link oficial indisponível — nunca resolver contra domínio externo (link falso).
+  if (ehRotaInternaApp(bruta)) return ''
   try {
     const u = new URL(bruta)
     // Domínios placeholder/vazios tratados como indisponíveis
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return ''
     return u.toString()
   } catch {
-    /* relativa ou inválida — cai no resolver abaixo */
+    /* relativa ou inválida — o resolver base resolve contra o domínio do órgão */
   }
-  const org = (orgao || '').toLowerCase()
-  let base = 'https://www.gov.br'
-  if (org.includes('senado')) base = 'https://www25.senado.leg.br'
-  else if (org.includes('câmara') || org.includes('camara')) base = 'https://www.camara.leg.br'
-  else if (org.includes('receita') || org.includes('rfb') || org.includes('fazenda'))
-    base = 'https://normas.receita.fazenda.gov.br'
-  else if (org.includes('pgfn') || org.includes('procuradoria')) base = 'https://www.gov.br/pgfn'
-  else if (org.includes('tcu')) base = 'https://pesquisa.apps.tcu.gov.br'
-  else if (org.includes('planalto')) base = 'https://www.planalto.gov.br'
-  else if (org.includes('congresso')) base = 'https://www.congresso.gov.br'
-  try {
-    return new URL(bruta, base).toString()
-  } catch {
-    return ''
-  }
+  return resolverUrlOficialBase(bruta, orgao)
 }
 
 /**

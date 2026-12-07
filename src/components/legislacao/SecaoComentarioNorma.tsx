@@ -21,10 +21,57 @@ export interface DadosNormaFicha {
   linkOficial: string
 }
 
+/**
+ * Rotas internas do próprio app (link_acao de notificações, ex. '/legislacao',
+ * '/recuperador-creditos') NÃO são URL oficial da norma: nunca resolver contra domínio
+ * externo — isso produzia links falsos como https://www.gov.br/legislacao.
+ */
+const ROTAS_INTERNAS_APP = [
+  '/legislacao',
+  '/recuperador-creditos',
+  '/reforma-tributaria',
+  '/calculadora-ibs-cbs',
+  '/diagnostico',
+  '/diagnostico-360',
+  '/dados-empresa',
+  '/carteira',
+  '/clientes',
+  '/crm',
+  '/mercado-creditos',
+  '/checklist-adequacao',
+  '/onboarding',
+  '/dashboard-simulacoes',
+  '/meus-relatorios',
+  '/metas',
+  '/admin',
+  '/minha-conta',
+  '/agenda',
+  '/agendamento',
+  '/suporte',
+  '/manual',
+  '/planos',
+  '/blog',
+  '/contato',
+  '/servicos',
+]
+
+/** true quando o caminho relativo é uma rota interna do app (não conteúdo do órgão). */
+export function ehRotaInternaApp(url: string): boolean {
+  const bruta = (url || '').trim()
+  if (!bruta.startsWith('/')) return false
+  const caminho = bruta.toLowerCase()
+  return ROTAS_INTERNAS_APP.some(
+    (r) => caminho === r || caminho.startsWith(r + '/') || caminho.startsWith(r + '?'),
+  )
+}
+
 /** Resolve URL relativa/quebrada contra o domínio de origem da norma (ex.: gov.br → PGFN). */
 export function resolverUrlOficial(url: string, orgao: string): string {
   const bruta = (url || '').trim()
   if (!bruta) return ''
+  // Rota interna do app (ex. link_acao '/legislacao'): link oficial indisponível.
+  // Caminhos de conteúdo do órgão (ex. '/pgfn/...') continuam resolvendo normalmente.
+  if (ehRotaInternaApp(bruta)) return ''
   try {
     return new URL(bruta).toString() // absoluta e válida
   } catch {
