@@ -109,7 +109,7 @@ const NORMAS_CHAVE_REFORMA: NormaChaveReforma[] = [
     ano: 2026,
     orgao: 'Poder Executivo Federal (DOU)',
     tributo: 'CBS',
-    dataPublicacao: '29/04/2026',
+    dataPublicacao: '30/04/2026',
     ementa:
       'Consolida o Regulamento da CBS: fato gerador, base de cálculo, créditos, não cumulatividade, regimes especiais e obrigações acessórias; confirma a alíquota de referência de 8,8% e o tratamento do período-teste de 2026 (CBS 0,9% compensável).',
     linkOficial: 'https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/D12955.htm',
@@ -140,7 +140,8 @@ const NORMAS_CHAVE_REFORMA: NormaChaveReforma[] = [
     dataPublicacao: '02/12/2026',
     ementa:
       'Altera o Regulamento do IBS editado pelo Comitê Gestor (Resolução CGIBS 6/2026): ajusta regras de apuração e compensação do IBS de competência compartilhada — crédito presumido de estoque na parcela do IBS, ordem de extinção de débitos na recepção pelo sistema de apuração e requisitos de documento fiscal no pagamento antecipado — em alinhamento com o Decreto 13.194/2026.',
-    linkOficial: 'https://www.gov.br/repis/pt-br/composicao/comite-gestor-do-ibs-cgibs',
+    linkOficial:
+      'https://cgibs.gov.br/upload/arquivos/202612/02165956-resolucao-cgibs-n-23-2026.pdf',
   },
 ]
 
