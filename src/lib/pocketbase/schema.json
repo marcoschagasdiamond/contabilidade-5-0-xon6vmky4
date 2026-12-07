@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T23:49:49.691Z",
+  "generatedAt": "2026-12-07T00:07:28.107Z",
   "collections": [
     {
       "name": "users",
@@ -4177,6 +4177,72 @@
       ],
       "indexes": [
         "CREATE UNIQUE INDEX idx_marcas_escritorios_owner ON marcas_escritorios (owner_user)"
+      ]
+    },
+    {
+      "name": "radar_normas_fichas",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && @request.body.user_id = @request.auth.id",
+        "update": "@request.auth.id != '' && user_id = @request.auth.id",
+        "delete": "@request.auth.id != '' && user_id = @request.auth.id"
+      },
+      "fields": [
+        {
+          "name": "chave_norma",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "user_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "autor_nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "comentario",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "regra_antiga",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "regra_nova",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_radar_normas_fichas_chave ON radar_normas_fichas (chave_norma)"
       ]
     }
   ]

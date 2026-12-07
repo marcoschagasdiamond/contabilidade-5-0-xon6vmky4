@@ -24,11 +24,11 @@ migrate(
     col = new Collection({
       name: 'radar_normas_fichas',
       type: 'base',
-      listRule: "@request.auth.id != '' && @request.auth.id != ''",
+      listRule: "@request.auth.id != ''",
       viewRule: "@request.auth.id != ''",
       createRule: "@request.auth.id != '' && @request.body.user_id = @request.auth.id",
-      updateRule: "@request.auth.id != '' && record.user_id = @request.auth.id",
-      deleteRule: "@request.auth.id != '' && record.user_id = @request.auth.id",
+      updateRule: "@request.auth.id != '' && user_id = @request.auth.id",
+      deleteRule: "@request.auth.id != '' && user_id = @request.auth.id",
       fields: [
         { name: 'chave_norma', type: 'text', required: true },
         { name: 'user_id', type: 'text', required: true },
