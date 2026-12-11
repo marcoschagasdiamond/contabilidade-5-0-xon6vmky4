@@ -1,5 +1,5 @@
-import { pb } from '@/lib/pocketbase/client'
-import type { MatrizArtigo } from '@/types/matrizArtigos'
+import pb from '@/lib/pocketbase/client'
+import type { ArtigoMatriz } from '@/types/matrizArtigos'
 
 /**
  * Consulta Artigo a Artigo (Fase 1) — leitura da coleção matriz_artigos.
@@ -7,15 +7,15 @@ import type { MatrizArtigo } from '@/types/matrizArtigos'
  */
 const COLECAO = 'matriz_artigos'
 
-export async function listarMatrizArtigos(): Promise<MatrizArtigo[]> {
+export async function listarMatrizArtigos(): Promise<ArtigoMatriz[]> {
   try {
-    const lista: MatrizArtigo[] = []
+    const lista: ArtigoMatriz[] = []
     // PocketBase responde 200 com lista parcial ao usar page alto sem paginação;
     // percorre as páginas até esgotar (padrão do projeto para coleções de catálogo).
     let pagina = 1
     let mais = true
     while (mais) {
-      const res = await pb.collection(COLECAO).getList<MatrizArtigo>(pagina, 100, {
+      const res = await pb.collection(COLECAO).getList<ArtigoMatriz>(pagina, 100, {
         sort: 'lei,bloco,tema',
       })
       lista.push(...res.items)

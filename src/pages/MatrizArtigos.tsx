@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BookOpen, ExternalLink, Search, SlidersHorizontal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -15,8 +15,7 @@ import {
   SELOS_REGIME,
   SELOS_SETOR,
 } from '@/services/matrizArtigos'
-import type { MatrizArtigo } from '@/types/matrizArtigos'
-import { useOnMount } from '@/hooks/useOnMount'
+import type { ArtigoMatriz, SelosArtigo } from '@/types/matrizArtigos'
 
 const ANO_MIN = 2026
 const ANO_MAX = 2033
@@ -33,8 +32,8 @@ const CHIPS_SELOS: ChipSelo[] = [
   ...SELOS_SETOR.map((c) => ({ chave: c, grupo: 'setor' as const })),
 ]
 
-function artigoCobreSelo(a: MatrizArtigo, chip: ChipSelo): boolean {
-  const selos = a.selos ?? {}
+function artigoCobreSelo(a: ArtigoMatriz, chip: ChipSelo): boolean {
+  const selos: SelosArtigo = a.selos ?? { perfil: [], regimes: [], setores: [] }
   if (chip.grupo === 'perfil') return (selos.perfil ?? []).includes(chip.chave)
   if (chip.grupo === 'regime') return (selos.regimes ?? []).includes(chip.chave)
   return (selos.setores ?? []).includes(chip.chave)
@@ -259,12 +258,18 @@ export default function MatrizArtigos() {
 }
 
 function useArtigos() {
-  const [artigos, setArtigos] = useState<MatrizArtigo[]>([])
+  const [artigos, setArtigos] = useState<ArtigoMatriz[]>([])
   const [carregando, setLoading] = useState(true)
-  useOnMount(async () => {
-    setArtigos(await listarMatrizArtigos())
-    setLoading(false)
-  })
+  useEffect(() => {
+    let vivo = true
+    void listarMatrizArtigos().then((lista) => {
+      if (vivo) setArtigos(lista)
+      setLoading(false)
+    })
+    return () => {
+      vivo = false
+    }
+  }, [])
   return { artigos, carregando }
 }
 
@@ -273,11 +278,11 @@ function CardArtigo({
   aberto,
   onToggle,
 }: {
-  artigo: MatrizArtigo
+  artigo: ArtigoMatriz
   aberto: boolean
   onToggle: () => void
 }) {
-  const selos = artigo.selos ?? {}
+  const selos: SelosArtigo = artigo.selos ?? { perfil: [], regimes: [], setores: [] }
   const selosVisiveis = [
     ...(selos.perfil ?? []).map((s) => ({ s, g: 'Perfil' })),
     ...(selos.regimes ?? []).map((s) => ({ s, g: 'Regime' })),
@@ -363,12 +368,4 @@ function CardArtigo({
       </Card>
     </li>
   )
-}
-
-// Evita importar hook externo; mantém o carregamento simples (monta uma vez).
-function useOnMount(cb: () => void | Promise<void>) {
-  useMemo(() => {
-    void cb()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 }
