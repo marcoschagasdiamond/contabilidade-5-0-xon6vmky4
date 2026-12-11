@@ -10,6 +10,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/context/AuthContext'
 import {
+  EstadoVazioInteligente,
+  type FiltroAtivoVazio,
+} from '@/components/matriz/EstadoVazioInteligente'
+import {
   listarMatrizArtigos,
   rotuloSelo,
   SELOS_PERFIL,
@@ -26,6 +30,9 @@ interface ChipSelo {
   chave: string
   grupo: 'perfil' | 'regime' | 'setor'
 }
+
+/** Um filtro ativo que pode zerar os resultados — removível com 1 clique. */
+type FiltroAtivo = FiltroAtivoVazio
 
 const CHIPS_SELOS: ChipSelo[] = [
   ...SELOS_PERFIL.map((c) => ({ chave: c, grupo: 'perfil' as const })),
@@ -86,6 +93,29 @@ export default function MatrizArtigos() {
         ? atual.filter((c) => !(c.chave === chip.chave && c.grupo === chip.grupo))
         : [...atual, chip],
     )
+  }
+
+  /** Remove UM filtro sem tocar nos outros (estado vazio inteligente, 1 clique). */
+  function removerFiltro(filtro: FiltroAtivo) {
+    switch (filtro.tipo) {
+      case 'lei':
+        setLei('todas')
+        break
+      case 'livro':
+        setLivro('todos')
+        break
+      case 'ano':
+        setAno([ANO_MAX])
+        break
+      case 'selo':
+        setSelosAtivos((atual) =>
+          atual.filter((c) => !(c.chave === filtro.chip?.chave && c.grupo === filtro.chip?.grupo)),
+        )
+        break
+      case 'busca':
+        setBusca('')
+        break
+    }
   }
 
   return (
@@ -231,11 +261,15 @@ export default function MatrizArtigos() {
             <Skeleton className="h-24 w-full" />
           </div>
         ) : filtrados.length === 0 ? (
-          <Card>
-            <CardContent className="py-10 text-center text-muted-foreground">
-              Nenhum artigo encontrado com esses filtros. Tente outro ano, selo ou termo de busca.
-            </CardContent>
-          </Card>
+          <EstadoVazioInteligente
+            artigos={artigos}
+            lei={lei}
+            livro={livro}
+            ano={ano[0]}
+            selosAtivos={selosAtivos}
+            busca={busca}
+            onRemoverFiltro={removerFiltro}
+          />
         ) : (
           <ul className="space-y-3">
             {filtrados.map((a) => (

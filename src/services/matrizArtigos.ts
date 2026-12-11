@@ -141,6 +141,7 @@ const ROTULO_SELOS: Record<string, string> = {
   educacao: 'Educação',
   transporte: 'Transporte',
   financeiro: 'Financeiro',
+  imobiliario: 'Imobiliário',
 }
 
 export function rotuloSelo(chave: string): string {
@@ -158,4 +159,5 @@ export const SELOS_SETOR = [
   'educacao',
   'transporte',
   'financeiro',
+  'imobiliario',
 ] as const
