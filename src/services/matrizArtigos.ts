@@ -11,6 +11,12 @@ import type { ArtigoMatriz, SelosArtigo } from '@/types/matrizArtigos'
  * de selo casa (a página fica sempre vazia ao filtrar); o filtro de ano ainda
  * "funciona de raspão" porque string.includes faz substring match — com falsos
  * positivos. Tudo é normalizado aqui, na fonte.
+ *
+ * GOTCHA DE SESSÃO (mesmo padrão de ClienteAtivoContext, v0.0.471/472): as regras
+ * de acesso da coleção exigem @request.auth.id != '' e uma listagem sem token
+ * responde 200 com ZERO itens (não é erro — o catch não pega). Por isso a leitura
+ * só dispara com sessão ativa e o hook da página reage a mudanças de identidade
+ * (logout → login, recarga da página com sessão salva).
  */
 const COLECAO = 'matriz_artigos'
 
@@ -81,6 +87,11 @@ function normalizarArtigo(registro: ArtigoMatriz): ArtigoMatriz {
 }
 
 export async function listarMatrizArtigos(): Promise<ArtigoMatriz[]> {
+  // Sem token anexado a regra list (@request.auth.id != '') filtra TUDO e a
+  // resposta vem 200 com zero itens — que nem o catch veria. Recusa cedo para
+  // o chamador (hook da página) poder refazer quando a sessão estiver pronta.
+  if (!pb.authStore.token) return []
+
   try {
     const lista: ArtigoMatriz[] = []
     // PocketBase responde 200 com lista parcial ao usar page alto sem paginação;
@@ -94,6 +105,19 @@ export async function listarMatrizArtigos(): Promise<ArtigoMatriz[]> {
       lista.push(...res.items)
       mais = pagina < res.totalPages
       pagina += 1
+    }
+    // Rede de segurança contra a corrida de hidratação do authStore: a chamada
+    // pode ter saído com token vazio mesmo com sessão ativa (montagem da página
+    // antes do authStore restaurar a sessão) — 200 com zero itens, sem erro.
+    // Se veio vazio mas o token já existe, refaz UMA vez (padrão
+    // ClienteAtivoContext, v0.0.471/472).
+    if (lista.length === 0 && pb.authStore.token) {
+      const refeito = await pb.collection(COLECAO).getList<ArtigoMatriz>(1, 100, {
+        sort: 'lei,bloco,tema',
+      })
+      if (refeito.items.length > 0) {
+        return refeito.items.map(normalizarArtigo)
+      }
     }
     return lista.map(normalizarArtigo)
   } catch {

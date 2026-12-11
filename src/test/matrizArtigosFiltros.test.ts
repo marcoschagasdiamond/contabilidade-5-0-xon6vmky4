@@ -72,6 +72,9 @@ vi.mock('@/lib/pocketbase/client', () => {
     },
   ]
   const pb = {
+    // Sessão ativa: a coleção exige @request.auth.id != '' (a guarda do serviço
+    // recusa a chamada sem token — caso real do bug da tela vazia).
+    authStore: { token: 'token-fake-sessao', record: { id: 'user-teste' } },
     collection: (nome: string) => {
       if (nome !== 'matriz_artigos') throw new Error(`coleção inesperada: ${nome}`)
       return {
@@ -137,6 +140,16 @@ describe('normalizarVigenciaAnos — devolve number[] ordenado', () => {
 })
 
 describe('listarMatrizArtigos — filtros da página casam com o que o serviço devolve', () => {
+  it('guarda de sessão: chamada de listagem é feita apenas com token no authStore', async () => {
+    const pb = (await import('@/lib/pocketbase/client')).default
+    // Sessão persistida (recarga de página autenticada): token presente ANTES
+    // da chamada — exatamente o cenário da correção (guarda + reação ao user).
+    expect(pb.authStore.token).toBeTruthy()
+    expect(pb.authStore.record?.id).toBeTruthy()
+    const lista = await listarMatrizArtigos()
+    expect(lista.length).toBeGreaterThan(0)
+  })
+
   it('com selo simples, o artigo em string JSON é encontrado (o bug do relato)', async () => {
     const lista = await listarMatrizArtigos()
     const comSeloSimples = lista.filter((a) => (a.selos.perfil ?? []).includes('simples'))

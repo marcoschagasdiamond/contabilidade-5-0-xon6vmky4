@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/context/AuthContext'
 import {
   listarMatrizArtigos,
   rotuloSelo,
@@ -260,16 +261,38 @@ export default function MatrizArtigos() {
 function useArtigos() {
   const [artigos, setArtigos] = useState<ArtigoMatriz[]>([])
   const [carregando, setLoading] = useState(true)
+  // A coleção matriz_artigos exige sessão (regras list/view com
+  // @request.auth.id != ''): sem token, a resposta vem 200 com ZERO itens —
+  // não é erro, o catch não pega e a tela ficava "Nenhum artigo encontrado"
+  // logo após o login (padrão ClienteAtivoContext, v0.0.471/472). A leitura
+  // só dispara com usuário definido e REFAZ sempre que a identidade muda
+  // (login direto na rota, recarga de página com sessão ativa, troca de conta).
+  const { user } = useAuth()
+  const usuarioId = user?.id || null
   useEffect(() => {
+    if (!usuarioId) {
+      setArtigos([])
+      setLoading(true)
+      return
+    }
     let vivo = true
+    setLoading(true)
     void listarMatrizArtigos().then((lista) => {
-      if (vivo) setArtigos(lista)
+      if (!vivo) return
+      setArtigos(lista)
       setLoading(false)
+      // Rede de segurança da corrida de token (montagem antes do authStore
+      // hidratar): busca terminou vazia com sessão ativa → refaz UMA vez.
+      if (lista.length === 0) {
+        void listarMatrizArtigos().then((refeito) => {
+          if (vivo && refeito.length > 0) setArtigos(refeito)
+        })
+      }
     })
     return () => {
       vivo = false
     }
-  }, [])
+  }, [usuarioId])
   return { artigos, carregando }
 }
 
