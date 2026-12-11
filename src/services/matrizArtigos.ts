@@ -1,11 +1,84 @@
 import pb from '@/lib/pocketbase/client'
-import type { ArtigoMatriz } from '@/types/matrizArtigos'
+import type { ArtigoMatriz, SelosArtigo } from '@/types/matrizArtigos'
 
 /**
  * Consulta Artigo a Artigo (Fase 1) — leitura da coleção matriz_artigos.
  * NADA de conteúdo embutido em código: o app lê os artigos do banco em runtime.
+ *
+ * Campos json (selos, vigencia_anos) chegam da API podendo vir como objeto já
+ * parseado OU como string JSON (gotcha desta instância — mesmo padrão tratado em
+ * indicadoresAdmin.ts). Sem normalização, selos.perfil é undefined e NENHUM chip
+ * de selo casa (a página fica sempre vazia ao filtrar); o filtro de ano ainda
+ * "funciona de raspão" porque string.includes faz substring match — com falsos
+ * positivos. Tudo é normalizado aqui, na fonte.
  */
 const COLECAO = 'matriz_artigos'
+
+const ANOS_REFORMA = [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033]
+
+const CHAVES_PERFIL = ['pf', 'pj', 'mei']
+const CHAVES_REGIME = ['lucro_real', 'lucro_presumido']
+
+function tentarParseJson(valor: unknown): unknown {
+  if (typeof valor !== 'string') return valor
+  const texto = valor.trim()
+  if (!texto.startsWith('[') && !texto.startsWith('{')) return valor
+  try {
+    return JSON.parse(texto)
+  } catch {
+    return valor
+  }
+}
+
+function comoLista(valor: unknown): string[] {
+  if (Array.isArray(valor)) return valor.map(String)
+  if (typeof valor === 'string' && valor.trim()) return [valor.trim()]
+  return []
+}
+
+/** Aceita objeto {perfil, regimes, setores}, lista plana de chaves ou string JSON. */
+export function normalizarSelos(raw: unknown): SelosArtigo {
+  const dado = tentarParseJson(raw)
+  if (Array.isArray(dado)) {
+    const chaves = dado.map(String)
+    return {
+      // 'simples' é chave de perfil E de regime — classificada nos dois grupos
+      perfil: chaves.filter((c) => c === 'simples' || CHAVES_PERFIL.includes(c)),
+      regimes: chaves.filter((c) => c === 'simples' || CHAVES_REGIME.includes(c)),
+      setores: chaves.filter(
+        (c) => c !== 'simples' && !CHAVES_PERFIL.includes(c) && !CHAVES_REGIME.includes(c),
+      ),
+    }
+  }
+  if (!dado || typeof dado !== 'object') return { perfil: [], regimes: [], setores: [] }
+  const obj = dado as Record<string, unknown>
+  return {
+    perfil: comoLista(obj.perfil ?? obj.Perfil),
+    regimes: comoLista(obj.regimes ?? obj.regime ?? obj.Regimes),
+    setores: comoLista(obj.setores ?? obj.setor ?? obj.Setores),
+  }
+}
+
+/** Aceita array de números, array de strings, string JSON ou lista solta — devolve number[]. */
+export function normalizarVigenciaAnos(raw: unknown): number[] {
+  const dado = tentarParseJson(raw)
+  const listaBruta = Array.isArray(dado) ? dado : comoLista(dado)
+  const anos = listaBruta
+    .map((v) => Number(v))
+    .filter(
+      (n) =>
+        Number.isInteger(n) && n >= ANOS_REFORMA[0] && n <= ANOS_REFORMA[ANOS_REFORMA.length - 1],
+    )
+  return Array.from(new Set(anos)).sort((a, b) => a - b)
+}
+
+function normalizarArtigo(registro: ArtigoMatriz): ArtigoMatriz {
+  return {
+    ...registro,
+    vigencia_anos: normalizarVigenciaAnos(registro.vigencia_anos),
+    selos: normalizarSelos(registro.selos),
+  }
+}
 
 export async function listarMatrizArtigos(): Promise<ArtigoMatriz[]> {
   try {
@@ -22,7 +95,7 @@ export async function listarMatrizArtigos(): Promise<ArtigoMatriz[]> {
       mais = pagina < res.totalPages
       pagina += 1
     }
-    return lista
+    return lista.map(normalizarArtigo)
   } catch {
     return []
   }
