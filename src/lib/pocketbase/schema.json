@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T21:44:25.261Z",
+  "generatedAt": "2026-12-11T17:30:18.813Z",
   "collections": [
     {
       "name": "users",
@@ -4243,6 +4243,130 @@
       ],
       "indexes": [
         "CREATE UNIQUE INDEX idx_radar_normas_fichas_chave ON radar_normas_fichas (chave_norma)"
+      ]
+    },
+    {
+      "name": "matriz_artigos",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "update": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')"
+      },
+      "fields": [
+        {
+          "name": "chave",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "lei",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "LC 214/2025",
+            "LC 227/2026",
+            "Decreto 12.955/2026",
+            "Decreto 13.194/2026",
+            "Resolução CGIBS 23/2026",
+            "CGSN 196"
+          ]
+        },
+        {
+          "name": "numero_artigo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "livro",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "bloco",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tema",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "explicacao_simples",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "vigencia_anos",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "selos",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "na_pratica",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "exemplo_numerico",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pontos_atencao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "norma_relacionada",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_matriz_artigos_chave ON matriz_artigos (chave)",
+        "CREATE INDEX idx_matriz_artigos_lei ON matriz_artigos (lei)",
+        "CREATE INDEX idx_matriz_artigos_bloco ON matriz_artigos (bloco)"
       ]
     }
   ]

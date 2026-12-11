@@ -84,6 +84,7 @@ import SubpageReformaNaPratica from './pages/reforma/SubpageReformaNaPratica'
 import SubpageGlossarioFontes from './pages/reforma/SubpageGlossarioFontes'
 import CasosPraticosReforma from './pages/reforma/CasosPraticosReforma'
 import ImportadorCasosReforma from './pages/reforma/ImportadorCasosReforma'
+import MatrizArtigos from './pages/MatrizArtigos'
 
 // Guarda de rota autenticada (exige usuário logado e não renderiza nada do conteúdo antes da validação)
 function RotaAutenticada({ children }: { children: React.ReactNode }) {
@@ -365,6 +366,15 @@ const App = () => (
                     element={
                       <RotaAutenticada>
                         <ImportadorCasosReforma />
+                      </RotaAutenticada>
+                    }
+                  />
+                  {/* Consulta Artigo a Artigo da Reforma (coleção matriz_artigos; card no hub) */}
+                  <Route
+                    path="/reforma-tributaria/artigos"
+                    element={
+                      <RotaAutenticada>
+                        <MatrizArtigos />
                       </RotaAutenticada>
                     }
                   />
