@@ -20,6 +20,19 @@ import type { ArtigoMatriz, SelosArtigo } from '@/types/matrizArtigos'
  */
 const COLECAO = 'matriz_artigos'
 
+/**
+ * Normaliza texto para comparação na busca: minúsculas + sem diacríticos
+ * (acentos). Assim "exportacao", "exportação" e "EXPORTACAO" casam com o
+ * mesmo conteúdo. Usado pela página da matriz E pelo estado vazio inteligente
+ * para que o diagnóstico de filtros use a MESMA regra da listagem.
+ */
+export function normalizarParaBusca(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
 const ANOS_REFORMA = [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033]
 
 const CHAVES_PERFIL = ['pf', 'pj', 'mei']

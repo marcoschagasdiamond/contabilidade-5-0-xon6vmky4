@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { rotuloSelo } from '@/services/matrizArtigos'
+import { normalizarParaBusca, rotuloSelo } from '@/services/matrizArtigos'
 import type { ArtigoMatriz } from '@/types/matrizArtigos'
 
 /**
@@ -63,10 +63,9 @@ function condicoesBase(lei: string, livro: string, ano: number, selosAtivos: Pro
 }
 
 const termoCasa = (a: ArtigoLike, termo: string) =>
-  [a.numero_artigo, a.tema, a.titulo, a.explicacao_simples, a.bloco]
-    .join(' ')
-    .toLowerCase()
-    .includes(termo)
+  normalizarParaBusca(
+    [a.numero_artigo, a.tema, a.titulo, a.explicacao_simples, a.bloco].join(' '),
+  ).includes(termo)
 
 export function EstadoVazioInteligente({
   artigos,
@@ -110,7 +109,7 @@ export function EstadoVazioInteligente({
     return lista
   }, [lei, livro, ano, selosAtivos])
 
-  const termoBusca = busca.trim().toLowerCase()
+  const termoBusca = normalizarParaBusca(busca.trim())
   const temBusca = termoBusca.length > 0
 
   // Existe material que atenda TODOS os filtros estruturais sem a busca?

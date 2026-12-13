@@ -19,6 +19,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   listarMatrizArtigos,
+  normalizarParaBusca,
   normalizarSelos,
   normalizarVigenciaAnos,
 } from '@/services/matrizArtigos'
@@ -136,6 +137,28 @@ describe('normalizarVigenciaAnos — devolve number[] ordenado', () => {
   it('vazio devolve lista vazia (sem crash)', () => {
     expect(normalizarVigenciaAnos(null)).toEqual([])
     expect(normalizarVigenciaAnos('')).toEqual([])
+  })
+})
+
+describe('normalizarParaBusca — busca sem acento e case-insensitive', () => {
+  it('remove diacríticos e põe em minúsculas ("exportação" → "exportacao")', () => {
+    expect(normalizarParaBusca('Exportação e Não Incidência')).toBe('exportacao e nao incidencia')
+  })
+
+  it('termos com e sem acento e em caixas distintas produzem a MESMA chave de busca', () => {
+    const chaves = ['exportacao', 'exportação', 'EXPORTACAO', 'Securitizacao'].map((t) =>
+      normalizarParaBusca(t.trim()),
+    )
+    expect(chaves[0]).toBe(chaves[1])
+    expect(chaves[0]).toBe(chaves[2])
+    expect(chaves[3]).toBe('securitizacao')
+  })
+
+  it('casa conteúdo com acento contra termo sem acento (o caso do relato)', () => {
+    const conteudo = normalizarParaBusca('Exportação e Não Incidência — Securitização e drawback')
+    for (const termo of ['exportacao', 'exportação', 'EXPORTACAO', 'securitizacao']) {
+      expect(conteudo.includes(normalizarParaBusca(termo))).toBe(true)
+    }
   })
 })
 

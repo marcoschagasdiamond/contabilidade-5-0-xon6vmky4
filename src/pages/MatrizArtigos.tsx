@@ -15,6 +15,7 @@ import {
 } from '@/components/matriz/EstadoVazioInteligente'
 import {
   listarMatrizArtigos,
+  normalizarParaBusca,
   rotuloSelo,
   SELOS_PERFIL,
   SELOS_REGIME,
@@ -72,7 +73,7 @@ export default function MatrizArtigos() {
   )
 
   const filtrados = useMemo(() => {
-    const termo = busca.trim().toLowerCase()
+    const termo = normalizarParaBusca(busca.trim())
     return artigos.filter((a) => {
       if (lei !== 'todas' && a.lei !== lei) return false
       if (livro !== 'todos' && a.livro !== livro) return false
@@ -80,9 +81,9 @@ export default function MatrizArtigos() {
       if (selosAtivos.length > 0 && !selosAtivos.every((chip) => artigoCobreSelo(a, chip)))
         return false
       if (!termo) return true
-      const alvo = [a.numero_artigo, a.tema, a.titulo, a.explicacao_simples, a.bloco]
-        .join(' ')
-        .toLowerCase()
+      const alvo = normalizarParaBusca(
+        [a.numero_artigo, a.tema, a.titulo, a.explicacao_simples, a.bloco].join(' '),
+      )
       return alvo.includes(termo)
     })
   }, [artigos, lei, livro, ano, selosAtivos, busca])
@@ -126,7 +127,10 @@ export default function MatrizArtigos() {
 
   return (
     <div className="min-h-dvh bg-background">
-      <div className="mx-auto max-w-5xl px-4 py-8">
+      {/* pt-24 reserva a altura do cabeçalho fixo do Layout (soma ~80px:
+          logo + nav em uma linha, py-4 quando não rolado) — sem isso os
+          títulos da página nascem DEBAIXO do header escuro. */}
+      <div className="mx-auto max-w-5xl px-4 pt-24 pb-8 sm:pt-28">
         <header className="mb-6">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Link to="/reforma-tributaria" className="hover:underline">
