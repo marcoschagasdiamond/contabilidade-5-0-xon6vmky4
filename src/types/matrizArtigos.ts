@@ -58,5 +58,6 @@ export const ROTULOS_SETOR: Record<string, string> = {
   saude: 'Saúde',
   educacao: 'Educação',
   transporte: 'Transporte',
+  financeiro: 'Financeiro',
   imobiliario: 'Imobiliário',
 }
