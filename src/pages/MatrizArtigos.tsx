@@ -87,12 +87,18 @@ export default function MatrizArtigos() {
     })
   }, [artigos, lei, livro, ano, selosAtivos, busca])
 
+  /**
+   * Selos do MESMO grupo são excludentes (Perfil: PF/PJ/Simples/MEI;
+   * Regime: real/presumido; Setor): escolher um desmarca o anterior do
+   * grupo. Grupos DIFERENTES acumulam (interseção E) e clicar num selo
+   * já ativo o desmarca.
+   */
   function toggleSelo(chip: ChipSelo) {
-    setSelosAtivos((atual) =>
-      atual.some((c) => c.chave === chip.chave && c.grupo === chip.grupo)
-        ? atual.filter((c) => !(c.chave === chip.chave && c.grupo === chip.grupo))
-        : [...atual, chip],
-    )
+    setSelosAtivos((atual) => {
+      const mesmoChip = (c: ChipSelo) => c.chave === chip.chave && c.grupo === chip.grupo
+      if (atual.some(mesmoChip)) return atual.filter((c) => !mesmoChip(c))
+      return [...atual.filter((c) => c.grupo !== chip.grupo), chip]
+    })
   }
 
   /** Remove UM filtro sem tocar nos outros (estado vazio inteligente, 1 clique). */
