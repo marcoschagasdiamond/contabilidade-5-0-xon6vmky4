@@ -26,6 +26,7 @@ import { SecaoFornecedoresConsolidado } from '@/components/diagnosticos/SecaoFor
 import { QuadroMudancasPerfilConsolidado } from '@/components/diagnosticos/QuadroMudancasPerfilConsolidado'
 import { SecaoDadosGerenciaisImportados } from '@/components/diagnosticos/SecaoDadosGerenciaisImportados'
 import { SecaoVinculosSocietariosConsolidado } from '@/components/diagnosticos/SecaoVinculosSocietariosConsolidado'
+import { AbaArtigosAplicaveis } from '@/components/diagnosticos/AbaArtigosAplicaveis'
 import { BadgeProvenienciaCampo } from '@/components/diagnosticos/BadgeProvenienciaCampo'
 import { ModalTrocarEmpresaDiagnostico } from '@/components/diagnosticos/ModalTrocarEmpresaDiagnostico'
 import { QuadroVedacoesSimplesRegimes } from '@/components/diagnosticos/QuadroVedacoesSimplesRegimes'
@@ -92,6 +93,7 @@ export default function DiagnosticoRelatorioConsolidado() {
     | 'regimes'
     | 'enquadramento'
     | 'fornecedores'
+    | 'artigos'
   >(abaUrl as any)
 
   // Sincroniza aba se mudar na URL
@@ -573,6 +575,7 @@ export default function DiagnosticoRelatorioConsolidado() {
             { id: 'regimes' as const, label: '04. Comparação Regimes', badge: 'Matriz 4' },
             { id: 'enquadramento' as const, label: '05. Enquadramento', badge: 'Parecer Final' },
             { id: 'fornecedores' as const, label: '06. Fornecedores', badge: 'LC 214/2025' },
+            { id: 'artigos' as const, label: '07. Artigos Aplicáveis', badge: 'Matriz' },
           ].map((tab) => {
             const isAtiva = abaAtiva === tab.id
             return (
@@ -2490,6 +2493,15 @@ export default function DiagnosticoRelatorioConsolidado() {
           <SecaoFornecedoresConsolidado
             clienteAtivoId={clienteAtivoId}
             dadosEmpresa={dadosEmpresa}
+          />
+        )}
+
+        {abaAtiva === 'artigos' && (
+          <AbaArtigosAplicaveis
+            regimeAtual={dadosEmpresa?.regimeAtual}
+            segmento={dadosEmpresa?.segmento}
+            emissaoNf={dadosEmpresa?.emissaoNf}
+            nomeEmpresa={nomeEmpresaExibir}
           />
         )}
       </div>
