@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { normalizarParaBusca, rotuloSelo } from '@/services/matrizArtigos'
+import { casaTermoBusca, palavrasDeBusca, rotuloSelo } from '@/services/matrizArtigos'
 import type { ArtigoMatriz } from '@/types/matrizArtigos'
 
 /**
@@ -63,9 +63,12 @@ function condicoesBase(lei: string, livro: string, ano: number, selosAtivos: Pro
 }
 
 const termoCasa = (a: ArtigoLike, termo: string) =>
-  normalizarParaBusca(
+  // MESMA regra da listagem (casaTermoBusca, conjunção multi-palavra): o
+  // diagnóstico de filtros do estado vazio nunca diverge do filtro real.
+  casaTermoBusca(
     [a.numero_artigo, a.tema, a.titulo, a.explicacao_simples, a.bloco].join(' '),
-  ).includes(termo)
+    termo,
+  )
 
 export function EstadoVazioInteligente({
   artigos,
@@ -109,8 +112,10 @@ export function EstadoVazioInteligente({
     return lista
   }, [lei, livro, ano, selosAtivos])
 
-  const termoBusca = normalizarParaBusca(busca.trim())
-  const temBusca = termoBusca.length > 0
+  const termoBusca = busca.trim()
+  // "Tem busca" usa a MESMA divisão de palavras do casamento (palavrasDeBusca):
+  // um termo que, depois da normalização, é só pontuação/espaço não é busca.
+  const temBusca = palavrasDeBusca(termoBusca).length > 0
 
   // Existe material que atenda TODOS os filtros estruturais sem a busca?
   const semBusca = useMemo(() => {
@@ -120,8 +125,9 @@ export function EstadoVazioInteligente({
 
   // Existe material que só falhou por causa da busca?
   const comBuscaSemOutros = useMemo(() => {
+    if (!temBusca) return 0
     return artigos.filter((a) => termoCasa(a, termoBusca)).length
-  }, [artigos, termoBusca])
+  }, [artigos, termoBusca, temBusca])
 
   // Algum filtro isolado (removendo só ele) traz resultados?
   const algumFiltroIsoladoAjuda = filtrosAtivos.some((f) => contagemSem(f.tipo) > 0)

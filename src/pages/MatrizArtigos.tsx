@@ -14,8 +14,9 @@ import {
   type FiltroAtivoVazio,
 } from '@/components/matriz/EstadoVazioInteligente'
 import {
+  casaTermoBusca,
   listarMatrizArtigos,
-  normalizarParaBusca,
+  palavrasDeBusca,
   rotuloSelo,
   SELOS_PERFIL,
   SELOS_REGIME,
@@ -73,18 +74,22 @@ export default function MatrizArtigos() {
   )
 
   const filtrados = useMemo(() => {
-    const termo = normalizarParaBusca(busca.trim())
+    const termo = busca.trim()
     return artigos.filter((a) => {
       if (lei !== 'todas' && a.lei !== lei) return false
       if (livro !== 'todos' && a.livro !== livro) return false
       if (!(a.vigencia_anos ?? []).includes(ano[0])) return false
       if (selosAtivos.length > 0 && !selosAtivos.every((chip) => artigoCobreSelo(a, chip)))
         return false
-      if (!termo) return true
-      const alvo = normalizarParaBusca(
+      // Conjunção no serviço (casaTermoBusca): cada palavra digitada tem que
+      // casar em algum campo (numero_artigo, tema, titulo, explicacao_simples,
+      // bloco) — "art 10 antecipacao" acha a ficha do art. 10 §§ 5º–7º mesmo
+      // sem a sequência exata no texto.
+      if (palavrasDeBusca(termo).length === 0) return true
+      return casaTermoBusca(
         [a.numero_artigo, a.tema, a.titulo, a.explicacao_simples, a.bloco].join(' '),
+        termo,
       )
-      return alvo.includes(termo)
     })
   }, [artigos, lei, livro, ano, selosAtivos, busca])
 

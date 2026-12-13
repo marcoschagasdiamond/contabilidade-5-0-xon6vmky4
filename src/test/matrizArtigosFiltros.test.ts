@@ -18,6 +18,7 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 import {
+  casaTermoBusca,
   listarMatrizArtigos,
   normalizarParaBusca,
   normalizarSelos,
@@ -137,6 +138,72 @@ describe('normalizarVigenciaAnos — devolve number[] ordenado', () => {
   it('vazio devolve lista vazia (sem crash)', () => {
     expect(normalizarVigenciaAnos(null)).toEqual([])
     expect(normalizarVigenciaAnos('')).toEqual([])
+  })
+})
+
+describe('normalizarParaBusca — remove pontuação/símbolos (relato "art 10")', () => {
+  it('ponto e vírgula viram espaço: "Art. 10, §§ 5º a 7º" → "art 10 5o a 7o"', () => {
+    expect(normalizarParaBusca('Art. 10, §§ 5º a 7º')).toBe('art 10 5o a 7o')
+  })
+
+  it("termo com pontuação e conteúdo com pontuação produzem a MESMA chave ('art. 10' ≡ 'art 10')", () => {
+    expect(normalizarParaBusca('art. 10')).toBe(normalizarParaBusca('art 10'))
+    expect(normalizarParaBusca('§§ 5º')).toBe(normalizarParaBusca('5o'))
+  })
+
+  it('ordinal "º"/"ª" vira vogal ("5º" casa com "5o" digitado sem símbolo)', () => {
+    expect(normalizarParaBusca('5º')).toBe('5o')
+    expect(normalizarParaBusca('5a')).toBe('5a')
+    expect(normalizarParaBusca('3º a 8')).toBe('3o a 8')
+  })
+
+  it('mantém acento/caixa: "Exportação" segue virando "exportacao"', () => {
+    expect(normalizarParaBusca('Exportação')).toBe('exportacao')
+  })
+
+  it('espaços múltiplos colapsam em um (sem falsos "termos" vazios)', () => {
+    expect(normalizarParaBusca('art   10')).toBe('art 10')
+  })
+})
+
+describe('casaTermoBusca — conjunção multi-palavra (relato "art 10 antecipacao")', () => {
+  // Ficha real do relato: gravada com ponto e símbolos no numero_artigo.
+  const fichaArt10 = [
+    'Art. 10, §§ 5º a 7º',
+    'Antecipação interestadual do crédito',
+    'Antecipação interestadual — recolhimento e crédito',
+    'O adquirente aproveita crédito na aquisição interestadual…',
+    'Créditos',
+  ].join(' ')
+
+  it('"art 10" (sem ponto) encontra a ficha gravada como "Art. 10, §§ 5º a 7º"', () => {
+    expect(casaTermoBusca(fichaArt10, 'art 10')).toBe(true)
+  })
+
+  it('"art. 10" e "Art. 10" (com ponto) também encontram', () => {
+    expect(casaTermoBusca(fichaArt10, 'art. 10')).toBe(true)
+    expect(casaTermoBusca(fichaArt10, 'Art. 10')).toBe(true)
+  })
+
+  it('"art 10 antecipacao" (conjunção, ordem livre) encontra a MESMA ficha', () => {
+    expect(casaTermoBusca(fichaArt10, 'art 10 antecipacao')).toBe(true)
+    expect(casaTermoBusca(fichaArt10, 'antecipacao 10 art')).toBe(true)
+  })
+
+  it('conjunção exige TODAS as partes: "art 10 exportacao" não casa', () => {
+    expect(casaTermoBusca(fichaArt10, 'art 10 exportacao')).toBe(false)
+  })
+
+  it('termo só com pontuação/espaço ("§§") não casa com nada (tratado como vazio)', () => {
+    expect(casaTermoBusca(fichaArt10, '§§')).toBe(false)
+    expect(casaTermoBusca(fichaArt10, '   ...  ')).toBe(false)
+  })
+
+  it('casos antigos seguem verdes: "exportacao", "exportação", "EXPORTACAO"', () => {
+    const conteudo = 'Exportação e Não Incidência — Securitização e drawback'
+    for (const termo of ['exportacao', 'exportação', 'EXPORTACAO']) {
+      expect(casaTermoBusca(conteudo, termo)).toBe(true)
+    }
   })
 })
 

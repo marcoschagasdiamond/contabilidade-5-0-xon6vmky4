@@ -22,15 +22,50 @@ const COLECAO = 'matriz_artigos'
 
 /**
  * Normaliza texto para comparação na busca: minúsculas + sem diacríticos
- * (acentos). Assim "exportacao", "exportação" e "EXPORTACAO" casam com o
- * mesmo conteúdo. Usado pela página da matriz E pelo estado vazio inteligente
- * para que o diagnóstico de filtros use a MESMA regra da listagem.
+ * (acentos) + sem pontuação/símbolos. Assim "exportacao", "exportação" e
+ * "EXPORTACAO" casam com o mesmo conteúdo, e "art 10" (sem ponto) casa com a
+ * ficha gravada como "Art. 10, §§ 5º a 7º" — pontos, vírgulas, §, travessões
+ * e afins viram espaço (espaços múltiplos colapsam em um). Usado pela página
+ * da matriz E pelo estado vazio inteligente para que o diagnóstico de filtros
+ * use a MESMA regra da listagem.
  */
 export function normalizarParaBusca(texto: string): string {
-  return texto
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
+  return (
+    texto
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      // Ordinais "º"/"ª" (U+00BA/U+00AA) não se decompõem em NFD e são letras —
+      // sem isto, "5º" viraria "5º" na chave e não casaria com "5o" digitado.
+      .replace(/º/g, 'o')
+      .replace(/ª/g, 'a')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+  )
+}
+
+/**
+ * Casamento do termo de busca com o alvo (campos do artigo concatenados):
+ * o termo é tratado como CONJUNÇÃO — cada palavra digitada tem que casar em
+ * algum ponto do alvo, em qualquer ordem. Assim "art 10 antecipacao" acha a
+ * ficha que traz "Art. 10, §§ 5º a 7º" e fala de antecipação, mesmo sem a
+ * sequência exata "art 10 antecipacao" no texto. Termo sem palavra (só
+ * pontuação/espaços) não casa — o chamador trata como campo vazio.
+ */
+export function casaTermoBusca(alvo: string, termo: string): boolean {
+  const alvoNormalizado = normalizarParaBusca(alvo)
+  return palavrasDeBusca(termo).every((parte) => alvoNormalizado.includes(parte))
+}
+
+/**
+ * Palavras do termo já normalizadas (mesma divisão de casaTermoBusca). Serve
+ * para o chamador decidir se há busca ativa (lista vazia = termo que, depois
+ * da normalização, é só pontuação/espaço) sem repetir a lógica.
+ */
+export function palavrasDeBusca(termo: string): string[] {
+  return normalizarParaBusca(termo)
+    .split(' ')
+    .filter((p) => p.length > 0)
 }
 
 const ANOS_REFORMA = [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033]
