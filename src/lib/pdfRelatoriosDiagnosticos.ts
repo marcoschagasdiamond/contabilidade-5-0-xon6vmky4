@@ -6,6 +6,8 @@ import { desenharAvisoLegalCompletoPDF } from '@/components/common/AvisoOrientat
 import { renderizarRodapeEscritorioPdf } from '@/lib/pdfIdentidadeEscritorio'
 import { analisarVinculosSocietarios } from '@/lib/vinculosSocietarios'
 import { desenharBadgeConferenciaRtcPdf } from '@/lib/badgeConferenciaRtc'
+import { desenharSecaoArtigosAplicaveisPdf } from '@/lib/pdfArtigosAplicaveis'
+import type { ArtigoMatriz } from '@/types/matrizArtigos'
 
 export interface DadosRelatorioConsolidado {
   clienteNome?: string
@@ -15,6 +17,10 @@ export interface DadosRelatorioConsolidado {
   diagnosticoTransicao?: DiagnosticoRecord | null
   diagnosticoRegimes?: DiagnosticoRecord | null
   dataEmissao?: string
+  /** Artigos da matriz_artigos já lidos na página (mesmo estado da aba 07). */
+  artigosMatriz?: ArtigoMatriz[] | null
+  /** true quando a leitura da matriz_artigos ainda não terminou na página. */
+  carregandoArtigosMatriz?: boolean
 }
 
 // Cores Diamond Group
@@ -1154,6 +1160,19 @@ export function exportarPdfRelatorioConsolidado(dados: DadosRelatorioConsolidado
   }
   const hBadgeRtc = desenharBadgeConferenciaRtcPdf(doc, margin, y, contentWidth)
   y += hBadgeRtc + 5
+
+  // SEÇÃO 7: ARTIGOS APLICÁVEIS (CRUZAMENTO PERFIL × MATRIZ — aba 07 da tela)
+  y = desenharSecaoArtigosAplicaveisPdf(
+    doc,
+    y,
+    dados.artigosMatriz ?? null,
+    {
+      regimeAtual: dados.dadosEmpresa?.regimeAtual,
+      segmento: dados.dadosEmpresa?.segmento,
+      emissaoNf: dados.dadosEmpresa?.emissaoNf,
+    },
+    { carregando: dados.carregandoArtigosMatriz },
+  )
 
   // AVISO LEGAL COMPLETO NA PÁGINA FINAL DO RELATÓRIO CONSOLIDADO PDF
   if (y > 230) {

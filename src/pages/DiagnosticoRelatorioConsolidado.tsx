@@ -27,6 +27,7 @@ import { QuadroMudancasPerfilConsolidado } from '@/components/diagnosticos/Quadr
 import { SecaoDadosGerenciaisImportados } from '@/components/diagnosticos/SecaoDadosGerenciaisImportados'
 import { SecaoVinculosSocietariosConsolidado } from '@/components/diagnosticos/SecaoVinculosSocietariosConsolidado'
 import { AbaArtigosAplicaveis } from '@/components/diagnosticos/AbaArtigosAplicaveis'
+import { useArtigosMatriz } from '@/hooks/useArtigosMatriz'
 import { BadgeProvenienciaCampo } from '@/components/diagnosticos/BadgeProvenienciaCampo'
 import { ModalTrocarEmpresaDiagnostico } from '@/components/diagnosticos/ModalTrocarEmpresaDiagnostico'
 import { QuadroVedacoesSimplesRegimes } from '@/components/diagnosticos/QuadroVedacoesSimplesRegimes'
@@ -83,6 +84,10 @@ export default function DiagnosticoRelatorioConsolidado() {
   // (ex.: master visualizando cliente de outro técnico), usa o cadastro do cliente ativo
   const dadosEmpresa = temDadosSalvos ? dadosEmpresaSessao : dadosEmpresaFallback
   const temDadosEmpresaExibir = Boolean(dadosEmpresa)
+
+  // Matriz de artigos (mesma fonte da aba 07): lida uma vez e compartilhada
+  // entre a aba e o PDF do consolidado, para tela e PDF nunca divergirem.
+  const { artigos: artigosMatriz, carregando: carregandoArtigosMatriz } = useArtigosMatriz()
 
   const [abaAtiva, setAbaAtiva] = useState<
     | 'consolidado'
@@ -235,6 +240,10 @@ export default function DiagnosticoRelatorioConsolidado() {
       diagnosticoTransicao: diagTransicao,
       diagnosticoRegimes: diagRegimes,
       diagnosticoEnquadramento: diagEnquadramento,
+      // Aba 07 — Artigos Aplicáveis: o PDF usa o MESMO estado (mesmos artigos,
+      // mesmo cruzamento) que o usuário vê na tela na hora da exportação.
+      artigosMatriz,
+      carregandoArtigosMatriz,
     })
   }
 
@@ -407,6 +416,9 @@ export default function DiagnosticoRelatorioConsolidado() {
         diagnosticoRegimes: diagRegimes,
         diagnosticoEnquadramento: diagEnquadramento,
         dataEmissao: new Date().toLocaleDateString('pt-BR'),
+        // Aba 07 — snapshot do cruzamento com a matriz de artigos no momento
+        // da gravação, para o PDF da versão arquivada reproduzir a aba.
+        artigosMatriz,
       }
 
       const novo = await registrarVersaoRelatorio({
@@ -430,6 +442,8 @@ export default function DiagnosticoRelatorioConsolidado() {
 
   // Exportar PDF de versão arquivada
   const handleBaixarVersaoHistorico = (item: HistoricoRelatorioRecord) => {
+    // Versões anteriores podem não ter artigosMatriz (null) — o PDF mostra
+    // caixa explicativa no lugar da seção 07, sem inventar conteúdo.
     exportarPdfRelatorioConsolidado(item.dados_json)
   }
 
