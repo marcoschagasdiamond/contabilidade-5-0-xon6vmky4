@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, ExternalLink, Search, SlidersHorizontal } from 'lucide-react'
+import {
+  AlertTriangle,
+  BookOpen,
+  Building2,
+  ExternalLink,
+  Search,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -13,6 +20,10 @@ import {
   EstadoVazioInteligente,
   type FiltroAtivoVazio,
 } from '@/components/matriz/EstadoVazioInteligente'
+import { CardArtigo } from '@/components/matriz/CardArtigo'
+import { SeletorEmpresaMatriz } from '@/components/matriz/SeletorEmpresaMatriz'
+import { BannerChecklistAdequacao } from '@/components/matriz/BannerChecklistAdequacao'
+import { useEmpresasParaMatriz } from '@/hooks/useEmpresasParaMatriz'
 import {
   casaTermoBusca,
   listarMatrizArtigos,
@@ -22,6 +33,11 @@ import {
   SELOS_REGIME,
   SELOS_SETOR,
 } from '@/services/matrizArtigos'
+import {
+  cruzarArtigosComPerfil,
+  destaqueDoArtigo,
+  perfilDeRegistroEmpresa,
+} from '@/lib/artigosAplicaveis'
 import type { ArtigoMatriz, SelosArtigo } from '@/types/matrizArtigos'
 
 const ANO_MIN = 2026
@@ -57,12 +73,14 @@ function rotuloGrupo(chip: ChipSelo): string {
 
 export default function MatrizArtigos() {
   const { artigos, carregando } = useArtigos()
+  const { empresas, carregando: carregandoEmpresas } = useEmpresasParaMatriz()
   const [busca, setBusca] = useState('')
   const [lei, setLei] = useState('todas')
   const [livro, setLivro] = useState('todos')
   const [ano, setAno] = useState<number[]>([ANO_MAX])
   const [selosAtivos, setSelosAtivos] = useState<ChipSelo[]>([])
   const [abertos, setAbertos] = useState<Record<string, boolean>>({})
+  const [empresaId, setEmpresaId] = useState('')
 
   const leis = useMemo(() => Array.from(new Set(artigos.map((a) => a.lei))).sort(), [artigos])
   const livros = useMemo(
@@ -73,9 +91,34 @@ export default function MatrizArtigos() {
     [artigos, lei],
   )
 
+  // Perfil da empresa selecionada (modo Empresa).
+  const empresaSelecionada = useMemo(
+    () => empresas.find((e) => e.id === empresaId) ?? null,
+    [empresas, empresaId],
+  )
+
+  /** Cruzamento perfil × selos — MESMA lógica da aba 07 do relatório consolidado. */
+  const cruzamento = useMemo(() => {
+    if (!empresaSelecionada) return null
+    return cruzarArtigosComPerfil(artigos, perfilDeRegistroEmpresa(empresaSelecionada))
+  }, [artigos, empresaSelecionada])
+
+  const modoEmpresa = !!cruzamento
+
+  /**
+   * Cadastro incompleto: sem regime E sem setor definidos, o cruzamento não
+   * filtra nada — mostrar orientação em vez de lista vazia confusa.
+   */
+  const cadastroIncompleto =
+    modoEmpresa &&
+    cruzamento!.selosCliente.regime.length === 0 &&
+    cruzamento!.selosCliente.setor.length === 0
+
+  const baseFiltrados = cruzamento ? cruzamento.aplicaveis : artigos
+
   const filtrados = useMemo(() => {
     const termo = busca.trim()
-    return artigos.filter((a) => {
+    return baseFiltrados.filter((a) => {
       if (lei !== 'todas' && a.lei !== lei) return false
       if (livro !== 'todos' && a.livro !== livro) return false
       if (!(a.vigencia_anos ?? []).includes(ano[0])) return false
@@ -91,7 +134,7 @@ export default function MatrizArtigos() {
         termo,
       )
     })
-  }, [artigos, lei, livro, ano, selosAtivos, busca])
+  }, [baseFiltrados, lei, livro, ano, selosAtivos, busca])
 
   /**
    * Selos do MESMO grupo são excludentes (Perfil: PF/PJ/Simples/MEI;
@@ -127,8 +170,17 @@ export default function MatrizArtigos() {
       case 'busca':
         setBusca('')
         break
+      case 'empresa':
+        setEmpresaId('')
+        break
     }
   }
+
+  const nomeEmpresaSelecionada =
+    empresaSelecionada?.nome_empresa ||
+    empresaSelecionada?.nome_contato ||
+    empresaSelecionada?.cnpj ||
+    ''
 
   return (
     <div className="min-h-dvh bg-background">
@@ -154,6 +206,86 @@ export default function MatrizArtigos() {
             artigos-chave; novos blocos entram por atualizações seguintes.
           </p>
         </header>
+
+        {/* Seletor de empresa (modo Empresa) */}
+        <section aria-label="Empresa selecionada" className="mb-4">
+          <SeletorEmpresaMatriz
+            empresas={empresas}
+            valor={empresaId}
+            onSelecionar={setEmpresaId}
+            onLimpar={() => setEmpresaId('')}
+            desabilitado={carregandoEmpresas}
+          />
+        </section>
+
+        {/* Aviso do modo Empresa + destaque do checklist da empresa */}
+        {modoEmpresa && empresaSelecionada && !cadastroIncompleto && (
+          <div className="mb-4 space-y-3" role="status">
+            <Card className="border-primary/40 bg-primary/5">
+              <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm">
+                  <span className="font-semibold">Modo Empresa:</span> você está vendo só os artigos
+                  que atingem <span className="font-semibold">{nomeEmpresaSelecionada}</span> —
+                  cruzamento por regime (
+                  {cruzamento!.selosCliente.regime.map(rotuloSelo).join(', ') || 'não informado'}) ,
+                  setor (
+                  {cruzamento!.selosCliente.setor.map(rotuloSelo).join(', ') || 'não informado'}) e
+                  perfil (
+                  {cruzamento!.selosCliente.perfil.map(rotuloSelo).join(', ') || 'não informado'}) .
+                  Os selos manuais continuam disponíveis para refinar.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => setEmpresaId('')}
+                >
+                  Limpar filtro de empresa
+                </Button>
+              </CardContent>
+            </Card>
+            <BannerChecklistAdequacao
+              empresaId={empresaSelecionada.id as string}
+              nomeEmpresa={nomeEmpresaSelecionada}
+            />
+          </div>
+        )}
+
+        {/* Cadastro incompleto: orientação em vez de lista vazia confusa */}
+        {cadastroIncompleto && empresaSelecionada && (
+          <div className="mb-4" role="alert">
+            <Card className="border-amber-500/50 bg-amber-500/5">
+              <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle
+                    className="mt-0.5 h-5 w-5 shrink-0 text-amber-600"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm">
+                    <span className="font-semibold">{nomeEmpresaSelecionada}</span> ainda não tem
+                    regime e/ou setor preenchidos no cadastro — o cruzamento não consegue filtrar os
+                    artigos. Complete o cadastro em{' '}
+                    <Link
+                      to="/dados-empresa"
+                      className="underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      Dados da Empresa
+                    </Link>{' '}
+                    e volte aqui para ver os artigos aplicáveis.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => setEmpresaId('')}
+                >
+                  Limpar filtro de empresa
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        )}
 
         {/* Filtros */}
         <section aria-label="Filtros da consulta" className="mb-6 space-y-4">
@@ -293,6 +425,11 @@ export default function MatrizArtigos() {
                 artigo={a}
                 aberto={!!abertos[a.chave]}
                 onToggle={() => setAbertos((atual) => ({ ...atual, [a.chave]: !atual[a.chave] }))}
+                destaque={
+                  cruzamento && empresaSelecionada
+                    ? destaqueDoArtigo(a, perfilDeRegistroEmpresa(empresaSelecionada))
+                    : undefined
+                }
               />
             ))}
           </ul>
@@ -343,101 +480,4 @@ function useArtigos() {
     }
   }, [usuarioId])
   return { artigos, carregando }
-}
-
-function CardArtigo({
-  artigo,
-  aberto,
-  onToggle,
-}: {
-  artigo: ArtigoMatriz
-  aberto: boolean
-  onToggle: () => void
-}) {
-  const selos: SelosArtigo = artigo.selos ?? { perfil: [], regimes: [], setores: [] }
-  const selosVisiveis = [
-    ...(selos.perfil ?? []).map((s) => ({ s, g: 'Perfil' })),
-    ...(selos.regimes ?? []).map((s) => ({ s, g: 'Regime' })),
-    ...(selos.setores ?? []).map((s) => ({ s, g: 'Setor' })),
-  ]
-  const anosVigencia = [...(artigo.vigencia_anos ?? [])].sort()
-  const vigencia =
-    anosVigencia.length > 0
-      ? anosVigencia[0] === anosVigencia[anosVigencia.length - 1]
-        ? `${anosVigencia[0]}`
-        : `${anosVigencia[0]}–${anosVigencia[anosVigencia.length - 1]}`
-      : '—'
-
-  return (
-    <li>
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary">{artigo.lei}</Badge>
-                <Badge variant="outline">{artigo.numero_artigo}</Badge>
-                <span className="text-sm font-medium">{artigo.bloco}</span>
-              </div>
-              <h2 className="mt-1.5 text-base font-semibold">{artigo.tema}</h2>
-              <p className="text-sm text-muted-foreground">{artigo.titulo}</p>
-            </div>
-            <div className="text-right">
-              <Badge variant="outline">Vigência: {vigencia}</Badge>
-            </div>
-          </div>
-
-          <p className="mt-3 text-sm">{artigo.explicacao_simples}</p>
-
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mt-2"
-            onClick={onToggle}
-            aria-expanded={aberto}
-          >
-            {aberto ? 'Ver menos' : 'Ver na prática, exemplo e pontos de atenção'}
-          </Button>
-
-          {aberto && (
-            <div className="mt-2 space-y-3 text-sm">
-              <div>
-                <h3 className="font-semibold">Na prática</h3>
-                <p className="text-muted-foreground">{artigo.na_pratica}</p>
-              </div>
-              <div>
-                <h3 className="font-semibold">Exemplo numérico</h3>
-                <p className="rounded-md bg-muted p-2 font-mono text-xs">
-                  {artigo.exemplo_numerico}
-                </p>
-              </div>
-              <div>
-                <h3 className="font-semibold">Pontos de atenção</h3>
-                <p className="text-muted-foreground">{artigo.pontos_atencao}</p>
-              </div>
-              <div>
-                <h3 className="font-semibold">Selos</h3>
-                <div className="flex flex-wrap gap-1.5">
-                  {selosVisiveis.map(({ s, g }) => (
-                    <Badge key={`${g}:${s}`} variant="secondary" className="text-xs">
-                      {g}: {rotuloSelo(s)}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-              {artigo.norma_relacionada && (
-                <Link
-                  to={`/legislacao?ficha=${artigo.norma_relacionada}`}
-                  className="inline-flex items-center gap-1 text-sm underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  Ver ficha na Legislação
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </li>
-  )
 }
