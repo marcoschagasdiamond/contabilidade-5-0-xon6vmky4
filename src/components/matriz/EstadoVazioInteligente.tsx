@@ -17,7 +17,7 @@ import type { ArtigoMatriz } from '@/types/matrizArtigos'
  * "financeiro" entram em leva futura).
  */
 export interface FiltroAtivoVazio {
-  tipo: 'lei' | 'livro' | 'ano' | 'selo' | 'busca'
+  tipo: 'lei' | 'livro' | 'ano' | 'selo' | 'busca' | 'empresa'
   rotulo: string
   chip?: { chave: string; grupo: 'perfil' | 'regime' | 'setor' }
 }
@@ -79,7 +79,7 @@ export function EstadoVazioInteligente({
   busca,
   onRemoverFiltro,
 }: Props) {
-  type TipoFiltro = 'lei' | 'livro' | 'ano' | 'selo' | 'busca'
+  type TipoFiltro = FiltroAtivoVazio['tipo']
 
   /** Conta resultados mantendo todos os filtros MENOS o do tipo indicado. */
   const contagemSem = (tipo: TipoFiltro): number => {
