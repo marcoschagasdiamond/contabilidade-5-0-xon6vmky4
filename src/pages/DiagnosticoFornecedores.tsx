@@ -42,6 +42,12 @@ import {
   marcarRiscoVedacaoSimples,
   type RelatorioFornecedoresDados,
 } from '@/lib/relatorioFornecedores'
+import {
+  calcularConclusaoRiscoFornecedores,
+  type ConclusaoRiscoFornecedores,
+} from '@/lib/conclusaoRiscoFornecedores'
+import { gravarFrenteNoEnquadramento } from '@/services/diagnosticos'
+import { CardConclusaoRiscoFornecedores } from '@/components/diagnosticos/CardConclusaoRiscoFornecedores'
 import { BarChart3 } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
 
@@ -295,6 +301,58 @@ export default function DiagnosticoFornecedores() {
     return calcularRankingRiscoTroca(resumo.detalhamentoPorFornecedor)
   }, [resumo.detalhamentoPorFornecedor])
 
+  // Conclusão de Risco (Baixo/Médio/Alto) a partir do detalhamento REAL da
+  // carteira — null quando não há volume de compras para basear o cálculo
+  // (estado vazio honesto, sem risco falso nem R$ 0).
+  const conclusaoRisco = useMemo<ConclusaoRiscoFornecedores | null>(() => {
+    return calcularConclusaoRiscoFornecedores(resumo.detalhamentoPorFornecedor, anoLocal)
+  }, [resumo.detalhamentoPorFornecedor, anoLocal])
+
+  // Espelha a frente da Análise de Fornecedores no registro de ENQUADRAMENTO do
+  // cliente (merge em dados_extra_json — não sobrescreve as demais chaves).
+  // Recebe a carteira já atualizada da ação que "conclui" a etapa para gravar
+  // os números desta versão, não os do fechamento anterior.
+  const persistirFrenteFornecedores = useCallback(
+    async (carteiraAtualizada: FornecedorDiagnostico[]) => {
+      if (!clienteIdEstavel) return
+      try {
+        const resumoAtual = calcularResumoCarteiraFornecedores(
+          carteiraAtualizada,
+          anoLocal,
+          regimeLocal,
+        )
+        const conclusaoAtual = calcularConclusaoRiscoFornecedores(
+          resumoAtual.detalhamentoPorFornecedor,
+          anoLocal,
+        )
+        await gravarFrenteNoEnquadramento(clienteIdEstavel, 'analise_fornecedores', {
+          moduloOrigem: 'Etapa 06 • Análise de Fornecedores',
+          anoTransicao: anoLocal,
+          regimeComprador: regimeLocal,
+          totalFornecedores: carteiraAtualizada.length,
+          resumo: {
+            volumeTotalCompras: resumoAtual.volumeTotalCompras,
+            creditoAproveitavelTotal: resumoAtual.creditoAproveitavelTotal,
+            custoLiquidoTotal: resumoAtual.custoLiquidoTotal,
+            creditoPerdidoTotal: resumoAtual.creditoPerdidoTotal,
+            percentualMedioPerda: resumoAtual.percentualMedioPerda,
+          },
+          rankingGargalos: resumoAtual.rankingGargalos.slice(0, 5).map((item) => ({
+            fornecedor: item.fornecedor.nome,
+            regime: item.fornecedor.regime || '',
+            volumeCompras: item.volumeCompras,
+            creditoPerdido: item.creditoPerdido,
+          })),
+          conclusaoRisco: conclusaoAtual || null,
+        })
+      } catch (err) {
+        // gravarFrenteNoEnquadramento já não lança — defesa extra apenas loga
+        console.warn('Falha ao espelhar análise de fornecedores no enquadramento:', err)
+      }
+    },
+    [clienteIdEstavel, anoLocal, regimeLocal],
+  )
+
   // Relatório de Fornecedores (visão somente leitura) montado a partir do
   // mesmo resumo já calculado nesta etapa — zero cálculo fiscal novo.
   const relatorioFornecedoresEtapa06 = useMemo<RelatorioFornecedoresDados | null>(() => {
@@ -350,6 +408,11 @@ export default function DiagnosticoFornecedores() {
         })
       }
       await carregarDados(true)
+      await persistirFrenteFornecedores(
+        fornecedorEmEdicao?.id
+          ? fornecedores.map((f) => (f.id === fornecedorEmEdicao.id ? { ...f, ...data } : f))
+          : [{ ...data }, ...fornecedores],
+      )
       setPainelSucessoAberto(true)
     } catch (err) {
       // Fallback local se erro de rede
@@ -401,6 +464,7 @@ export default function DiagnosticoFornecedores() {
         description: `${lista.length} fornecedores importados com sucesso.`,
       })
       await carregarDados(true)
+      await persistirFrenteFornecedores([...lista, ...fornecedores])
       setPainelSucessoAberto(true)
     } catch (err) {
       setFornecedores((prev) => [...lista, ...prev])
@@ -800,6 +864,13 @@ export default function DiagnosticoFornecedores() {
             </p>
           </div>
         </div>
+
+        {/* CARD CONCLUSÃO DE RISCO (entre os totais e o Ranking de Gargalos) */}
+        <CardConclusaoRiscoFornecedores
+          conclusao={conclusaoRisco}
+          totalFornecedoresCarteira={fornecedores.length}
+          carregando={carregando}
+        />
 
         {/* RANKING DE GARGALOS (DESTAQUE DOS MAIORES PONTOS DE PERDA) */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">

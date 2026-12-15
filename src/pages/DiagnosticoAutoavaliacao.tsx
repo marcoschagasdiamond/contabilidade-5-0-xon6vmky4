@@ -7,7 +7,7 @@ import { SeletorClienteAtivo } from '@/components/clientes/SeletorClienteAtivo'
 import { Button } from '@/components/ui/button'
 import TrilhaDiagnosticoNav from '@/components/diagnosticos/TrilhaDiagnosticoNav'
 import { PainelSucessoFluxoGuiado } from '@/components/diagnosticos/PainelSucessoFluxoGuiado'
-import { createDiagnostico } from '@/services/diagnosticos'
+import { createDiagnostico, gravarFrenteNoEnquadramento } from '@/services/diagnosticos'
 import { registrarSnapshotSeClienteAtivo } from '@/services/historicoRelatorios'
 import pb from '@/lib/pocketbase/client'
 import { registrarDiagnosticoUsado } from '@/services/freemium'
@@ -215,7 +215,31 @@ export default function DiagnosticoAutoavaliacao() {
       await registrarDiagnosticoUsado(authUserId)
       await recarregarUsuario()
 
+      // Espelha a frente da Autoavaliação no registro de ENQUADRAMENTO do cliente
+      // (merge em dados_extra_json — nunca sobrescreve as demais chaves/frentes).
       if (clienteAtivoId) {
+        await gravarFrenteNoEnquadramento(clienteAtivoId, 'autoavaliacao_7frentes', {
+          moduloOrigem: 'Autoavaliação das 7 Frentes na Sua Empresa',
+          versaoMatriz: '7_frentes_v2',
+          avaliacoes,
+          avaliacoesProtecao,
+          scoresPorFrente,
+          resumo: {
+            totalCriticos,
+            totalAlertas,
+            totalControlados,
+            totalPerguntas: 14,
+            perfil: perfilGlobal.titulo,
+            farolNome: 'Matriz Semáforo de Riscos e Oportunidades',
+            planoNome: 'Plano de Ação 30-60-90',
+          },
+          frentesPriorizadas: [
+            '1. Plano de Ação 30 Dias (Liquidez Rápida e Crédito)',
+            '2. Plano de Ação 60 Dias (Societário, Parcerias e Governança)',
+            '3. Plano de Ação 90 Dias (Transição Tributária, Cultura e Processos)',
+          ],
+        })
+
         await registrarSnapshotSeClienteAtivo(
           clienteAtivoId,
           clienteAtivo?.nome,

@@ -5,7 +5,7 @@ import { useAuth } from '@/context/AuthContext'
 import TrilhaDiagnosticoNav from '@/components/diagnosticos/TrilhaDiagnosticoNav'
 import { PainelSucessoFluxoGuiado } from '@/components/diagnosticos/PainelSucessoFluxoGuiado'
 import { Modulo6ComparadorRegime } from '@/components/reforma/Modulo6ComparadorRegime'
-import { createDiagnostico } from '@/services/diagnosticos'
+import { createDiagnostico, gravarFrenteNoEnquadramento } from '@/services/diagnosticos'
 import { registrarSnapshotSeClienteAtivo } from '@/services/historicoRelatorios'
 import pb from '@/lib/pocketbase/client'
 import { registrarDiagnosticoUsado } from '@/services/freemium'
@@ -169,7 +169,37 @@ export default function DiagnosticoRegimes() {
       await registrarDiagnosticoUsado(authUserId)
       await recarregarUsuario()
 
+      // Espelha a frente da Comparação de Regimes no registro de ENQUADRAMENTO
+      // do cliente (merge em dados_extra_json — não sobrescreve as demais chaves).
       if (clienteAtivoId) {
+        await gravarFrenteNoEnquadramento(clienteAtivoId, 'comparacao_regimes', {
+          moduloOrigem: 'Modulo 6 - Comparador de Regime Unificado',
+          regimeVencedorModulo6: payload.regimeVencedor,
+          regimeRecomendadoNumerico: num.melhorRegime,
+          hipoteseQualitativa: conv?.hipoteseQualitativa || payload.regimeVencedor,
+          recomendacaoFinal: conv?.recomendacaoFinal || num.melhorRegime,
+          convergenciaAnalise: conv?.convergem ?? false,
+          statusConvergencia: conv?.convergem ? 'convergem' : 'divergem',
+          motivoPrevalenciaNumerica: conv?.motivoPrevalencia || '',
+          justificativaModulo6: payload.justificativa,
+          scoreSimples: payload.scoreSimples,
+          scoreHibrido: payload.scoreHibrido,
+          scoreNormal: payload.scoreNormal,
+          resumo: {
+            faturamentoAnual: num.faturamentoAnual,
+            folhaAnual: num.folhaAnual,
+            margemLucro: num.margemLucro,
+            anoBase: num.anoBase,
+            melhorRegime: num.melhorRegime,
+            economiaAnualMaxima: num.economiaAnualMaxima,
+            cargaSimples: num.cargaSimples,
+            cargaPresumido: num.cargaPresumido,
+            cargaReal: num.cargaReal,
+            cargaNovoSistema: num.cargaNovoSistema,
+            ranking: num.ranking,
+          },
+        })
+
         await registrarSnapshotSeClienteAtivo(
           clienteAtivoId,
           clienteAtivo?.nome,
