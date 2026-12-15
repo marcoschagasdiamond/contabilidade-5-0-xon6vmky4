@@ -27,6 +27,8 @@ import { QuadroMudancasPerfilConsolidado } from '@/components/diagnosticos/Quadr
 import { SecaoDadosGerenciaisImportados } from '@/components/diagnosticos/SecaoDadosGerenciaisImportados'
 import { SecaoVinculosSocietariosConsolidado } from '@/components/diagnosticos/SecaoVinculosSocietariosConsolidado'
 import { AbaArtigosAplicaveis } from '@/components/diagnosticos/AbaArtigosAplicaveis'
+import { Sintese360 } from '@/components/diagnosticos/AbaSintese360'
+import { useSintese360 } from '@/components/diagnosticos/AbaSintese360'
 import { useArtigosMatriz } from '@/hooks/useArtigosMatriz'
 import { BadgeProvenienciaCampo } from '@/components/diagnosticos/BadgeProvenienciaCampo'
 import { ModalTrocarEmpresaDiagnostico } from '@/components/diagnosticos/ModalTrocarEmpresaDiagnostico'
@@ -45,6 +47,7 @@ import {
   type DadosEntradaDiagnostico,
   type SegmentoEmpresa,
 } from '@/lib/regimes'
+import { resolverCnpjDoCliente } from '@/lib/cnpjLookup'
 import { useToast } from '@/hooks/use-toast'
 import type { DadosEmpresaPerfil } from '@/types/dadosEmpresa'
 import { VEDACOES_SIMPLES_ART17, BASE_LEGAL_VEDACOES_SIMPLES } from '@/lib/vedacoesSimples'
@@ -89,6 +92,16 @@ export default function DiagnosticoRelatorioConsolidado() {
   // entre a aba e o PDF do consolidado, para tela e PDF nunca divergirem.
   const { artigos: artigosMatriz, carregando: carregandoArtigosMatriz } = useArtigosMatriz()
 
+  // SÍNTESE 360° — mesmas simulações lidas UMA vez na página e compartilhadas
+  // entre a aba (via props) e o PDF exportado, para os números nunca divergirem.
+  const cnpjClienteAtivo = resolverCnpjDoCliente(clienteAtivo)
+  const {
+    diagnostico: sinteseDiagnostico,
+    calculadora: sinteseCalculadora,
+    recuperador: sinteseRecuperador,
+    carregando: carregandoSintese,
+  } = useSintese360(clienteAtivoId, cnpjClienteAtivo)
+
   const [abaAtiva, setAbaAtiva] = useState<
     | 'consolidado'
     | 'historico'
@@ -99,6 +112,7 @@ export default function DiagnosticoRelatorioConsolidado() {
     | 'enquadramento'
     | 'fornecedores'
     | 'artigos'
+    | 'sintese'
   >(abaUrl as any)
 
   // Sincroniza aba se mudar na URL
@@ -244,6 +258,11 @@ export default function DiagnosticoRelatorioConsolidado() {
       // mesmo cruzamento) que o usuário vê na tela na hora da exportação.
       artigosMatriz,
       carregandoArtigosMatriz,
+      // Síntese 360°: o PDF usa o MESMO estado lido uma vez pela página —
+      // os números da exportação são exatamente os que a aba mostra.
+      sinteseDiagnostico,
+      sinteseCalculadora,
+      sinteseRecuperador,
     })
   }
 
@@ -419,6 +438,12 @@ export default function DiagnosticoRelatorioConsolidado() {
         // Aba 07 — snapshot do cruzamento com a matriz de artigos no momento
         // da gravação, para o PDF da versão arquivada reproduzir a aba.
         artigosMatriz,
+        // Síntese 360° — snapshot do estado lido pela página no momento da
+        // gravação (null quando não há simulações: o PDF reproduz o estado
+        // vazio honesto, nunca busca de novo no banco na exportação).
+        sinteseDiagnostico,
+        sinteseCalculadora,
+        sinteseRecuperador,
       }
 
       const novo = await registrarVersaoRelatorio({
@@ -590,6 +615,7 @@ export default function DiagnosticoRelatorioConsolidado() {
             { id: 'enquadramento' as const, label: '05. Enquadramento', badge: 'Parecer Final' },
             { id: 'fornecedores' as const, label: '06. Fornecedores', badge: 'LC 214/2025' },
             { id: 'artigos' as const, label: '07. Artigos Aplicáveis', badge: 'Matriz' },
+            { id: 'sintese' as const, label: 'Síntese 360°', badge: 'Novo' },
           ].map((tab) => {
             const isAtiva = abaAtiva === tab.id
             return (
@@ -2516,6 +2542,21 @@ export default function DiagnosticoRelatorioConsolidado() {
             segmento={dadosEmpresa?.segmento}
             emissaoNf={dadosEmpresa?.emissaoNf}
             nomeEmpresa={nomeEmpresaExibir}
+          />
+        )}
+
+        {/* ========================================================================= */}
+        {/* ABA: SÍNTESE 360° — junta Diagnóstico 360° + Calculadora + Recuperador  */}
+        {/* (mesmo estado lido UMA vez pela página, compartilhado com o PDF)        */}
+        {/* ========================================================================= */}
+        {abaAtiva === 'sintese' && (
+          <Sintese360
+            clienteId={clienteAtivoId}
+            cnpj={cnpjClienteAtivo}
+            nomeCliente={nomeClienteExibir}
+            diagnostico={sinteseDiagnostico}
+            calculadora={sinteseCalculadora}
+            recuperador={sinteseRecuperador}
           />
         )}
       </div>

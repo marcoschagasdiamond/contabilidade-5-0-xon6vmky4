@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
@@ -8,7 +8,7 @@ import {
   Landmark,
   Sparkles,
 } from 'lucide-react'
-import { pb } from '@/lib/pocketbase/client'
+import pb from '@/lib/pocketbase/client'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatarMoeda } from '@/lib/calculadoraUtils'
@@ -213,7 +213,7 @@ export function useSintese360(clienteId: string | null, cnpj?: string | null) {
 // PEÇAS DE UI
 // ============================================================
 
-function LinhaDado({ rotulo, valor }: { rotulo: string; valor: React.ReactNode }) {
+function LinhaDado({ rotulo, valor }: { rotulo: string; valor: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-2 text-sm">
       <span className="text-muted-foreground">{rotulo}</span>
@@ -284,12 +284,14 @@ export function Sintese360({
   calculadora: calcProp,
   recuperador: recProp,
 }: Sintese360Props) {
-  const usaProps = Boolean(diagProp && calcProp && recProp)
-  const interno = useSintese360(clienteId, cnpj)
-  const diagnostico = diagProp ?? interno.diagnostico
-  const calculadora = calcProp ?? interno.calculadora
-  const recuperador = recProp ?? interno.recuperador
-  const carregando = !usaProps ? interno.carregando : false
+  // Props "definidas" = a página já carregou (ou é um snapshot arquivado):
+  // usa só elas, sem re-buscar. Props AUSENTES (undefined) = aba standalone.
+  const usaProps = diagProp !== undefined || calcProp !== undefined || recProp !== undefined
+  const interno = useSintese360(usaProps ? null : clienteId, usaProps ? null : cnpj)
+  const diagnostico = usaProps ? (diagProp ?? null) : interno.diagnostico
+  const calculadora = usaProps ? (calcProp ?? null) : interno.calculadora
+  const recuperador = usaProps ? (recProp ?? null) : interno.recuperador
+  const carregando = usaProps ? false : interno.carregando
 
   const fraseSintese = useMemo(() => {
     const nome = nomeCliente || 'Este cliente'

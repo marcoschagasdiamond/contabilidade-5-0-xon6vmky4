@@ -7,7 +7,13 @@ import { renderizarRodapeEscritorioPdf } from '@/lib/pdfIdentidadeEscritorio'
 import { analisarVinculosSocietarios } from '@/lib/vinculosSocietarios'
 import { desenharBadgeConferenciaRtcPdf } from '@/lib/badgeConferenciaRtc'
 import { desenharSecaoArtigosAplicaveisPdf } from '@/lib/pdfArtigosAplicaveis'
+import { desenharSecaoSintese360Pdf } from '@/lib/pdfSintese360'
 import type { ArtigoMatriz } from '@/types/matrizArtigos'
+import type {
+  DiagnosticoParaSintese,
+  SimulacaoCalculadoraParaSintese,
+  SimulacaoRecuperadorParaSintese,
+} from '@/components/diagnosticos/AbaSintese360'
 
 export interface DadosRelatorioConsolidado {
   clienteNome?: string
@@ -21,6 +27,10 @@ export interface DadosRelatorioConsolidado {
   artigosMatriz?: ArtigoMatriz[] | null
   /** true quando a leitura da matriz_artigos ainda não terminou na página. */
   carregandoArtigosMatriz?: boolean
+  /** Síntese 360° — MESMO estado lido UMA vez pela página (aba + PDF). */
+  sinteseDiagnostico?: DiagnosticoParaSintese | null
+  sinteseCalculadora?: SimulacaoCalculadoraParaSintese | null
+  sinteseRecuperador?: SimulacaoRecuperadorParaSintese | null
 }
 
 // Cores Diamond Group
@@ -1173,6 +1183,14 @@ export function exportarPdfRelatorioConsolidado(dados: DadosRelatorioConsolidado
     },
     { carregando: dados.carregandoArtigosMatriz },
   )
+
+  // SEÇÃO 8: SÍNTESE 360° (aba extra da tela — números idênticos aos exibidos)
+  y = desenharSecaoSintese360Pdf(doc, y, {
+    clienteNome: dados.clienteNome,
+    diagnostico: dados.sinteseDiagnostico,
+    calculadora: dados.sinteseCalculadora,
+    recuperador: dados.sinteseRecuperador,
+  })
 
   // AVISO LEGAL COMPLETO NA PÁGINA FINAL DO RELATÓRIO CONSOLIDADO PDF
   if (y > 230) {
