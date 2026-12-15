@@ -60,6 +60,9 @@ export const MODULOS_PASSO0 = [
   { id: 'calculadora', rotulo: 'Calculadora IBS/CBS (transição)' },
   { id: 'recuperador', rotulo: 'Recuperador de créditos' },
   { id: 'checklist', rotulo: 'Legislação + Checklist de Adequação' },
+  { id: 'fornecedores', rotulo: 'Análise de fornecedores (conclusão de risco)' },
+  { id: 'autoavaliacao', rotulo: 'Autoavaliação das 7 frentes' },
+  { id: 'comparacao_regimes', rotulo: 'Comparação de regimes' },
 ] as const
 
 export type IdModuloPasso0 = (typeof MODULOS_PASSO0)[number]['id']
@@ -109,6 +112,36 @@ function pct(v: unknown): string | null {
   return `${n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
 }
 
+/** Aceita o shape camelCase (Sintese360Calculadora de lib/sintese360.ts) OU o
+ *  snake_case normalizado pela aba (SimulacaoCalculadoraParaSintese). */
+function normalizarCalculadoraEntrada(c: any) {
+  if (!c) return null
+  const out = {
+    nomeSimulacao: texto(c.nomeSimulacao) ?? texto(c.nome),
+    data: texto(c.data) ?? texto(c.created),
+    aliquotaEfetiva: num(c.aliquotaEfetiva ?? c.aliquota_efetiva),
+    impostoIbsCbs: num(c.impostoIbsCbs ?? c.ibs),
+    economiaAnual: num(c.economiaAnual ?? c.economia_anual),
+    anoBase: num(c.anoBase ?? c.ano_base),
+    regimeRecomendado: texto(c.regimeRecomendado) ?? texto(c.regime_recomendado),
+  }
+  return Object.values(out).some((v) => v !== null) ? out : null
+}
+
+/** Mesma tolerância para o Recuperador (camelCase ou snake_case). */
+function normalizarRecuperadorEntrada(r: any) {
+  if (!r) return null
+  const out = {
+    nomeSimulacao: texto(r.nomeSimulacao) ?? texto(r.nome),
+    data: texto(r.data) ?? texto(r.created),
+    totalIntegral: num(r.totalIntegral ?? r.total_recuperavel_integral),
+    totalConservador: num(r.totalConservador ?? r.total_recuperavel_conservador),
+    totalPisCofins: num(r.totalPisCofins ?? r.total_pis_cofins),
+    totalFolha: num(r.totalFolha ?? r.total_folha),
+  }
+  return Object.values(out).some((v) => v !== null) ? out : null
+}
+
 export interface EntradaRelatorioCompleto {
   clienteNome?: string | null
   cnpj?: string | null
@@ -147,17 +180,27 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
   const pendencias: string[] = []
 
   // ---------- 01 PERFIL DA EMPRESA
+  // Perfil aceita o shape do cadastro (DadosEmpresaPerfil: nomeEmpresa/regimeAtual/
+  // faturamentoMensal/folhaPagamentoMensal) e o snake_case de registros antigos.
   const p = e.perfilEmpresa || {}
+  const rbt12Perfil =
+    num(p.rbt12) ?? (num(p.faturamentoMensal) !== null ? num(p.faturamentoMensal)! * 12 : null)
+  const folha12Perfil =
+    num(p.folha12) ??
+    (num(p.folhaPagamentoMensal) !== null ? num(p.folhaPagamentoMensal)! * 12 : null)
   const pLinhas: LinhaSecao[] = [
     {
       rotulo: 'Razão social / Nome',
-      valor: texto(p.razao_social) ?? texto(p.nome) ?? texto(e.clienteNome),
+      valor: texto(p.razao_social) ?? texto(p.nomeEmpresa) ?? texto(p.nome) ?? texto(e.clienteNome),
     },
     { rotulo: 'CNPJ', valor: e.cnpj ? e.cnpj : texto(p.cnpj) },
     { rotulo: 'Segmento', valor: texto(p.segmento) },
-    { rotulo: 'Regime atual', valor: texto(p.regime_atual) ?? texto(enf?.regime_atual) },
-    { rotulo: 'RBT12', valor: moeda(p.rbt12 ?? enf?.rbt12) },
-    { rotulo: 'Folha 12m', valor: moeda(p.folha12 ?? enf?.folha12) },
+    {
+      rotulo: 'Regime atual',
+      valor: texto(p.regime_atual) ?? texto(p.regimeAtual) ?? texto(enf?.regime_atual),
+    },
+    { rotulo: 'RBT12', valor: moeda(rbt12Perfil ?? enf?.rbt12) },
+    { rotulo: 'Folha 12m', valor: moeda(folha12Perfil ?? enf?.folha12) },
   ].filter((l) => l.valor !== null && l.valor !== undefined)
   secoes.push({
     id: 'perfil',
@@ -182,18 +225,21 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
     })
   }
   const autoOk = Boolean(perfil7) && (n7 !== null || itens7.length > 0)
+  const moduloAuto = moduloAtivo('autoavaliacao')
   secoes.push({
     id: 'autoavaliacao',
     numero: '02',
     titulo: 'Autoavaliação das 7 Frentes',
-    status: autoOk ? 'ok' : 'pendente',
-    avisoPendencia: 'Autoavaliação 360° ainda não concluída para este cliente.',
+    status: moduloAuto ? (autoOk ? 'ok' : 'pendente') : 'pendente',
+    avisoPendencia: !moduloAuto
+      ? 'Módulo não incluído no diagnóstico (Passo 0).'
+      : 'Autoavaliação 360° ainda não concluída para este cliente.',
     rotaCompletar: '/diagnostico-360',
     rotuloCompletar: 'Fazer Autoavaliação 360°',
     linhas: n7 !== null ? [{ rotulo: 'Percentual geral', valor: pct(n7) }] : [],
     itens: itens7.length > 0 ? itens7 : undefined,
   })
-  if (!autoOk) pendencias.push('Autoavaliação 360°')
+  if (moduloAuto && !autoOk) pendencias.push('Autoavaliação 360°')
 
   // ---------- 03 ENQUADRAMENTO COM RANKING
   const rankingItens: string[] = (ranking || [])
@@ -206,7 +252,11 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
       const difTxt = dif !== null ? `${dif > 0 ? '+' : ''}${dif.toFixed(1)}%` : ''
       return `${r?.posicao ?? '—'}º ${r?.regime ?? 'Regime'} — carga ${carga}/ano • alíquota ${aliq} ${difTxt}${r?.elegivel === false ? ' (inelegível)' : ''}`.trim()
     })
-  const enfOk = Boolean(enf) && (rankingItens.length > 0 || texto(enf?.regime_recomendado))
+  const enfOk =
+    Boolean(enf) &&
+    (rankingItens.length > 0 ||
+      texto(enf?.regime_recomendado) !== null ||
+      texto(enf?.sistema_recomendado_novo) !== null)
   secoes.push({
     id: 'enquadramento',
     numero: '03',
@@ -217,9 +267,15 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
       : 'Enquadramento ainda não executado — nenhum ranking de regimes calculado.',
     rotaCompletar: '/diagnostico',
     rotuloCompletar: 'Executar Enquadramento',
-    linhas: texto(enf?.regime_recomendado)
-      ? [{ rotulo: 'Regime recomendado', valor: texto(enf?.regime_recomendado) }]
-      : [],
+    linhas:
+      (texto(enf?.sistema_recomendado_novo) ?? texto(enf?.regime_recomendado))
+        ? [
+            {
+              rotulo: 'Regime recomendado',
+              valor: texto(enf?.sistema_recomendado_novo) ?? texto(enf?.regime_recomendado),
+            },
+          ]
+        : [],
     itens: rankingItens.length > 0 ? rankingItens : undefined,
   })
   if (!enfOk && moduloAtivo('enquadramento')) pendencias.push('Enquadramento (ranking)')
@@ -239,17 +295,20 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
         { rotulo: 'Atualizado em', valor: texto(compReg.atualizado_em) },
       ].filter((l) => l.valor !== null)
     : []
+  const moduloComp = moduloAtivo('comparacao_regimes')
   secoes.push({
     id: 'comparacao',
     numero: '04',
     titulo: 'Comparação de Regimes',
-    status: compLinhas.length > 0 ? 'ok' : 'pendente',
-    avisoPendencia: 'Comparação de regimes ainda não concluída (Etapa 04 da trilha).',
+    status: moduloComp ? (compLinhas.length > 0 ? 'ok' : 'pendente') : 'pendente',
+    avisoPendencia: !moduloComp
+      ? 'Módulo não incluído no diagnóstico (Passo 0).'
+      : 'Comparação de regimes ainda não concluída (Etapa 04 da trilha).',
     rotaCompletar: '/diagnostico',
     rotuloCompletar: 'Comparar Regimes',
     linhas: compLinhas,
   })
-  if (compLinhas.length === 0) pendencias.push('Comparação de regimes')
+  if (moduloComp && compLinhas.length === 0) pendencias.push('Comparação de regimes')
 
   // ---------- 05 TRANSIÇÃO FISCAL
   const transLinhas: LinhaSecao[] = enf
@@ -277,7 +336,7 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
   if (transLinhas.length === 0) pendencias.push('Transição fiscal')
 
   // ---------- 06 CALCULADORA IBS/CBS
-  const calc = e.sinteseCalculadora || null
+  const calc = normalizarCalculadoraEntrada(e.sinteseCalculadora)
   const calcLinhas: LinhaSecao[] = calc
     ? [
         { rotulo: 'Simulação', valor: texto(calc.nomeSimulacao) },
@@ -303,7 +362,7 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
   if (moduloAtivo('calculadora') && calcLinhas.length === 0) pendencias.push('Calculadora IBS/CBS')
 
   // ---------- 07 RECUPERADOR DE CRÉDITOS
-  const rec = e.sinteseRecuperador || null
+  const rec = normalizarRecuperadorEntrada(e.sinteseRecuperador)
   const recLinhas: LinhaSecao[] = rec
     ? [
         { rotulo: 'Simulação', valor: texto(rec.nomeSimulacao) },
@@ -345,18 +404,21 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
         { rotulo: 'Atualizado em', valor: texto(analiseForn.atualizado_em) },
       ].filter((l) => l.valor !== null)
     : []
+  const moduloForn = moduloAtivo('fornecedores')
   secoes.push({
     id: 'fornecedores',
     numero: '08',
     titulo: 'Análise de Fornecedores com Conclusão de Risco',
-    status: analiseForn || risco ? 'ok' : 'pendente',
-    avisoPendencia: 'Análise de fornecedores não concluída (Etapa 06 da trilha).',
+    status: moduloForn ? (analiseForn || risco ? 'ok' : 'pendente') : 'pendente',
+    avisoPendencia: !moduloForn
+      ? 'Módulo não incluído no diagnóstico (Passo 0).'
+      : 'Análise de fornecedores não concluída (Etapa 06 da trilha).',
     rotaCompletar: '/diagnostico-fornecedores',
     rotuloCompletar: 'Analisar Fornecedores',
     linhas: fornLinhas,
     risco: risco && risco.nivel ? risco : null,
   })
-  if (!analiseForn && !risco) pendencias.push('Análise de fornecedores')
+  if (moduloForn && !analiseForn && !risco) pendencias.push('Análise de fornecedores')
 
   // ---------- 09 LEGISLAÇÃO + CHECKLIST
   const checklistOk = moduloAtivo('checklist')
@@ -422,11 +484,36 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
     },
   ]
 
+  // FRASE-SÍNTESE — mesma lógica da Síntese 360° quando a página não passa uma pronta.
+  const fraseInterna = (() => {
+    const regime =
+      texto(enf?.sistema_recomendado_novo) ??
+      texto(enf?.regime_recomendado) ??
+      calc?.regimeRecomendado ??
+      null
+    const nome = texto(e.clienteNome) || 'O cliente'
+    const sujeito = regime ? `${nome} no regime ${regime}` : nome
+    const partes: string[] = []
+    const economiaN =
+      num(calc?.economiaAnual) ?? num(enf?.economia_anual_novo) ?? num(enf?.economia_anual)
+    if (economiaN !== null && economiaN > 0) {
+      partes.push(`economia projetada de ${moeda(economiaN)} na reforma`)
+    }
+    const creditosN = num(rec?.totalConservador) ?? num(rec?.totalIntegral)
+    if (creditosN !== null && creditosN > 0) {
+      partes.push(`${moeda(creditosN)} em créditos não aproveitados hoje (cenário conservador)`)
+    }
+    if (partes.length === 0) return null
+    return partes.length === 1
+      ? `${sujeito}: ${partes[0]}.`
+      : `${sujeito}: ${partes[0]} + ${partes.slice(1).join(' + ')}.`
+  })()
+
   return {
     clienteNome: texto(e.clienteNome) || 'Cliente',
     cnpj: texto(e.cnpj),
     geradoEm: new Date().toLocaleString('pt-BR'),
-    fraseSintese: texto(e.fraseSintese),
+    fraseSintese: texto(e.fraseSintese) ?? fraseInterna,
     numerosDestaque: numeros,
     secoes,
     pendencias,

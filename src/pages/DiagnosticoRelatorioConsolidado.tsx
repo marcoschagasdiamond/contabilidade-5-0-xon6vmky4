@@ -29,6 +29,14 @@ import { SecaoVinculosSocietariosConsolidado } from '@/components/diagnosticos/S
 import { AbaArtigosAplicaveis } from '@/components/diagnosticos/AbaArtigosAplicaveis'
 import { Sintese360 } from '@/components/diagnosticos/AbaSintese360'
 import { useSintese360 } from '@/components/diagnosticos/AbaSintese360'
+import { AbaRelatorioCompleto } from '@/components/diagnosticos/AbaRelatorioCompleto'
+import {
+  montarRelatorioCompleto360,
+  lerModulosSelecionados,
+  salvarModulosSelecionados,
+  type IdModuloPasso0,
+} from '@/lib/relatorioCompleto360'
+import { gerarPdfRelatorioCompleto360 } from '@/lib/pdfRelatorioCompleto360'
 import { useArtigosMatriz } from '@/hooks/useArtigosMatriz'
 import { BadgeProvenienciaCampo } from '@/components/diagnosticos/BadgeProvenienciaCampo'
 import { ModalTrocarEmpresaDiagnostico } from '@/components/diagnosticos/ModalTrocarEmpresaDiagnostico'
@@ -122,6 +130,12 @@ export default function DiagnosticoRelatorioConsolidado() {
     carregando: carregandoSintese,
   } = useSintese360(clienteAtivoId, cnpjClienteAtivo)
 
+  // RELATÓRIO COMPLETO 360° — seleção de módulos do Passo 0 vivida na PÁGINA
+  // (não na aba), para que tela, resumo e PDF usem a MESMA fonte.
+  const [modulosPasso0, setModulosPasso0] = useState<IdModuloPasso0[]>(() =>
+    lerModulosSelecionados(),
+  )
+
   const [abaAtiva, setAbaAtiva] = useState<
     | 'consolidado'
     | 'historico'
@@ -133,6 +147,7 @@ export default function DiagnosticoRelatorioConsolidado() {
     | 'fornecedores'
     | 'artigos'
     | 'sintese'
+    | 'completo'
   >(abaUrl as any)
 
   // Sincroniza aba se mudar na URL
@@ -265,6 +280,51 @@ export default function DiagnosticoRelatorioConsolidado() {
     diagEnquadramento?.empresa ||
     'Empresa do Cliente Ativo'
 
+  // RELATÓRIO COMPLETO 360° — rel montado UMA vez pela página (mesmo estado
+  // da aba 'Relatório Completo' e do PDF; módulos do Passo 0 incluídos).
+  const relatorioCompleto = useMemo(
+    () =>
+      montarRelatorioCompleto360({
+        clienteNome: nomeClienteExibir ?? null,
+        cnpj: cnpjClienteAtivo ?? diagEnquadramento?.cnpj ?? null,
+        diagnosticos: todosDiagnosticos as any[],
+        perfilEmpresa: dadosEmpresa,
+        sinteseCalculadora,
+        sinteseRecuperador,
+        modulos: modulosPasso0,
+      }),
+    [
+      nomeClienteExibir,
+      cnpjClienteAtivo,
+      diagEnquadramento?.cnpj,
+      todosDiagnosticos,
+      dadosEmpresa,
+      sinteseCalculadora,
+      sinteseRecuperador,
+      modulosPasso0,
+    ],
+  )
+  const alternarModuloPasso0 = (id: IdModuloPasso0, marcado: boolean) => {
+    setModulosPasso0((atual) => {
+      if (marcado) return atual.includes(id) ? atual : [...atual, id]
+      const novo = atual.filter((x) => x !== id)
+      return novo.length === 0 ? atual : novo // nunca ficar sem nenhum módulo
+    })
+  }
+  const confirmarModulosPasso0 = () => salvarModulosSelecionados(modulosPasso0)
+  const [pdfCompletoGerando, setPdfCompletoGerando] = useState(false)
+  const handleGerarPdfCompleto = () => {
+    setPdfCompletoGerando(true)
+    try {
+      gerarPdfRelatorioCompleto360(
+        relatorioCompleto,
+        `relatorio-completo-360-${(nomeEmpresaExibir || 'cliente').replace(/\s+/g, '_')}.pdf`,
+      )
+    } finally {
+      setPdfCompletoGerando(false)
+    }
+  }
+
   // Handlers de PDF
   const handleBaixarConsolidado = () => {
     exportarPdfRelatorioConsolidado({
@@ -283,6 +343,9 @@ export default function DiagnosticoRelatorioConsolidado() {
       sinteseDiagnostico,
       sinteseCalculadora,
       sinteseRecuperador,
+      // Relatório Completo 360°: mesmo rel montado pela aba (módulos do
+      // Passo 0 incluídos) — seção pendente => aviso, nunca R$ 0.
+      relatorioCompleto360: relatorioCompleto,
     })
   }
 
@@ -464,6 +527,9 @@ export default function DiagnosticoRelatorioConsolidado() {
         sinteseDiagnostico,
         sinteseCalculadora,
         sinteseRecuperador,
+        // Relatório Completo 360° — mesmo rel montado pela aba (módulos do
+        // Passo 0 incluídos); seção pendente => aviso, nunca R$ 0.
+        relatorioCompleto360: relatorioCompleto,
       }
 
       const novo = await registrarVersaoRelatorio({
@@ -636,6 +702,14 @@ export default function DiagnosticoRelatorioConsolidado() {
             { id: 'fornecedores' as const, label: '06. Fornecedores', badge: 'LC 214/2025' },
             { id: 'artigos' as const, label: '07. Artigos Aplicáveis', badge: 'Matriz' },
             { id: 'sintese' as const, label: 'Síntese 360°', badge: 'Novo' },
+            {
+              id: 'completo' as const,
+              label: 'Relatório Completo',
+              badge:
+                relatorioCompleto.pendencias.length > 0
+                  ? `${relatorioCompleto.pendencias.length} pend.`
+                  : 'OK',
+            },
           ].map((tab) => {
             const isAtiva = abaAtiva === tab.id
             return (
@@ -2577,6 +2651,21 @@ export default function DiagnosticoRelatorioConsolidado() {
             diagnostico={sinteseDiagnostico}
             calculadora={sinteseCalculadora}
             recuperador={sinteseRecuperador}
+          />
+        )}
+
+        {/* ========================================================================= */}
+        {/* ABA: RELATÓRIO COMPLETO 360° — capa/sumário + seções 01–10 + Passo 0    */}
+        {/* (mesmo estado lido UMA vez pela página, compartilhado com o PDF)        */}
+        {/* ========================================================================= */}
+        {abaAtiva === 'completo' && (
+          <AbaRelatorioCompleto
+            relatorio={relatorioCompleto}
+            onGerarPdf={handleGerarPdfCompleto}
+            pdfGerando={pdfCompletoGerando}
+            modulos={modulosPasso0}
+            aoAlternarModulo={alternarModuloPasso0}
+            aoConfirmarModulos={confirmarModulosPasso0}
           />
         )}
       </div>

@@ -14,6 +14,10 @@ interface Props {
   relatorio: RelatorioCompleto360
   onGerarPdf: () => void
   pdfGerando?: boolean
+  /** Fonte única na página (recomendado): quando passadas, o Passo 0 é controlado. */
+  modulos?: IdModuloPasso0[]
+  aoAlternarModulo?: (id: IdModuloPasso0, marcado: boolean) => void
+  aoConfirmarModulos?: () => void
 }
 
 function AvisoPendenciaSecao({ secao }: { secao: SecaoRelatorio }) {
@@ -116,9 +120,20 @@ function BlocoSecao({ secao }: { secao: SecaoRelatorio }) {
  * Aba "Relatório Completo 360°" da página /diagnostico-relatorio —
  * tela do relatório completo (capa/sumário, seções 01–10, passo 0).
  */
-export function AbaRelatorioCompleto({ relatorio, onGerarPdf, pdfGerando }: Props) {
-  const [modulos, setModulos] = useState<IdModuloPasso0[]>(() => lerModulosSelecionados())
+export function AbaRelatorioCompleto({
+  relatorio,
+  onGerarPdf,
+  pdfGerando,
+  modulos: modulosProp,
+  aoAlternarModulo,
+  aoConfirmarModulos,
+}: Props) {
+  const [modulosInterno, setModulosInterno] = useState<IdModuloPasso0[]>(() =>
+    lerModulosSelecionados(),
+  )
+  const modulos = modulosProp ?? modulosInterno
   const [passo0Confirmado, setPasso0Confirmado] = useState(false)
+  const controlado = Boolean(modulosProp && aoAlternarModulo && aoConfirmarModulos)
 
   const pendentes = useMemo(
     () => relatorio.secoes.filter((s) => s.status === 'pendente'),
@@ -126,7 +141,11 @@ export function AbaRelatorioCompleto({ relatorio, onGerarPdf, pdfGerando }: Prop
   )
 
   function alternarModulo(id: IdModuloPasso0, marcado: boolean) {
-    setModulos((atual) => {
+    if (aoAlternarModulo) {
+      aoAlternarModulo(id, marcado)
+      return
+    }
+    setModulosInterno((atual) => {
       if (marcado) {
         return atual.includes(id) ? atual : [...atual, id]
       }
@@ -137,7 +156,11 @@ export function AbaRelatorioCompleto({ relatorio, onGerarPdf, pdfGerando }: Prop
   }
 
   function confirmarPasso0() {
-    salvarModulosSelecionados(modulos)
+    if (aoConfirmarModulos) {
+      aoConfirmarModulos()
+    } else {
+      salvarModulosSelecionados(modulos)
+    }
     setPasso0Confirmado(true)
   }
 

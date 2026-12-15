@@ -7,7 +7,9 @@ import { renderizarRodapeEscritorioPdf } from '@/lib/pdfIdentidadeEscritorio'
 import { analisarVinculosSocietarios } from '@/lib/vinculosSocietarios'
 import { desenharBadgeConferenciaRtcPdf } from '@/lib/badgeConferenciaRtc'
 import { desenharSecaoArtigosAplicaveisPdf } from '@/lib/pdfArtigosAplicaveis'
+import { desenharSecaoRelatorioCompleto360Pdf } from '@/lib/pdfRelatorioCompleto360'
 import { desenharSecaoSintese360Pdf } from '@/lib/pdfSintese360'
+import type { RelatorioCompleto360 } from '@/lib/relatorioCompleto360'
 import type { ArtigoMatriz } from '@/types/matrizArtigos'
 import type {
   DiagnosticoParaSintese,
@@ -31,6 +33,8 @@ export interface DadosRelatorioConsolidado {
   sinteseDiagnostico?: DiagnosticoParaSintese | null
   sinteseCalculadora?: SimulacaoCalculadoraParaSintese | null
   sinteseRecuperador?: SimulacaoRecuperadorParaSintese | null
+  /** Relatório Completo 360° já montado pela página (mesmo estado da aba). */
+  relatorioCompleto360?: RelatorioCompleto360 | null
 }
 
 // Cores Diamond Group
@@ -1191,6 +1195,12 @@ export function exportarPdfRelatorioConsolidado(dados: DadosRelatorioConsolidado
     calculadora: dados.sinteseCalculadora,
     recuperador: dados.sinteseRecuperador,
   })
+
+  // SEÇÃO 9: RELATÓRIO COMPLETO 360° (aba extra da tela — depois da Síntese,
+  // antes do aviso legal; seção pendente => aviso, nunca R$ 0 falso)
+  if (dados.relatorioCompleto360) {
+    y = desenharSecaoRelatorioCompleto360Pdf(doc, y, dados.relatorioCompleto360)
+  }
 
   // AVISO LEGAL COMPLETO NA PÁGINA FINAL DO RELATÓRIO CONSOLIDADO PDF
   if (y > 230) {

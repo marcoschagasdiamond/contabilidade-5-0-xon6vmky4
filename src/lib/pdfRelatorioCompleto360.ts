@@ -7,7 +7,7 @@
 
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import { pdfIdentidadeEscritorio } from './pdfIdentidadeEscritorio'
+import { renderizarRodapeEscritorioPdf } from './pdfIdentidadeEscritorio'
 import type { RelatorioCompleto360, SecaoRelatorio } from './relatorioCompleto360'
 
 const AZUL = '#07132B'
@@ -44,16 +44,8 @@ function rodape(doc: jsPDF) {
   const paginas = doc.getNumberOfPages()
   for (let i = 1; i <= paginas; i++) {
     doc.setPage(i)
-    const w = doc.internal.pageSize.getWidth()
     const h = doc.internal.pageSize.getHeight()
-    doc.setFontSize(7)
-    doc.setTextColor(120, 120, 120)
-    doc.text(
-      `Contabilidade 5.0 — documento orientativo • página ${i} de ${paginas}`,
-      w / 2,
-      h - 8,
-      { align: 'center' },
-    )
+    renderizarRodapeEscritorioPdf(doc, i, paginas, h - 9)
   }
 }
 
@@ -173,6 +165,138 @@ function corpoSecao(doc: jsPDF, tema: Tema, rel: RelatorioCompleto360, s: SecaoR
   void y
 }
 
+/**
+ * Seção compacta do RELATÓRIO COMPLETO 360° dentro do PDF CONSOLIDADO
+ * (pdfRelatoriosDiagnosticos.ts) — desenhada depois da Síntese 360° e antes
+ * do aviso legal. Reaproveita o mesmo rel já montado pela tela: capa com
+ * frase-síntese + 3 números-destaque, índice e linhas de cada seção
+ * (seção pendente => aviso "não incluído/pendente", nunca R$ 0).
+ */
+export function desenharSecaoRelatorioCompleto360Pdf(
+  doc: jsPDF,
+  yInicial: number,
+  rel: RelatorioCompleto360,
+): number {
+  const margin = 14
+  const w = doc.internal.pageSize.getWidth()
+  const contentWidth = w - margin * 2
+  const LIMITE_INFERIOR = doc.internal.pageSize.getHeight() - 22
+
+  let y = yInicial
+  if (y > LIMITE_INFERIOR - 30) {
+    doc.addPage()
+    y = 20
+  }
+
+  // Título
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(9.5)
+  doc.setTextColor(7, 19, 43)
+  doc.text('9. RELATÓRIO COMPLETO 360° (CONSOLIDAÇÃO DAS 10 SEÇÕES)', margin, y + 4)
+  y += 8
+
+  // Frase-síntese em caixa navy
+  const textoFrase =
+    rel.fraseSintese ??
+    'Frase-síntese pendente — complete as etapas do diagnóstico para gerar a conclusão.'
+  const linhasFrase = doc.splitTextToSize(textoFrase, contentWidth - 10) as string[]
+  const hFrase = 8 + linhasFrase.length * 3.2 + 4
+  doc.setFillColor(7, 19, 43)
+  doc.roundedRect(margin, y, contentWidth, hFrase, 1.5, 1.5, 'F')
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(6.4)
+  doc.setTextColor(212, 175, 55)
+  doc.text('CONCLUSÃO', margin + 5, y + 5)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(6.8)
+  doc.setTextColor(255, 255, 255)
+  let fy = y + 9.5
+  for (const linha of linhasFrase) {
+    doc.text(linha, margin + 5, fy)
+    fy += 3.2
+  }
+  y += hFrase + 3.5
+
+  // Números-destaque (uma linha por número; pendente => "— pendente")
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(7.4)
+  doc.setTextColor(7, 19, 43)
+  doc.text('NÚMEROS-DESTAQUE', margin, y)
+  y += 4.5
+  for (const n of rel.numerosDestaque) {
+    if (y > LIMITE_INFERIOR - 6) {
+      doc.addPage()
+      y = 20
+    }
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8.4)
+    doc.setTextColor(7, 19, 43)
+    doc.text(n.valor, margin, y)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    doc.setTextColor(90, 90, 100)
+    doc.text(n.rotulo, margin + 34, y)
+    y += 5
+  }
+  y += 2
+
+  // Índice + linhas de cada seção (pendente => aviso, nunca R$ 0)
+  for (const s of rel.secoes) {
+    if (y > LIMITE_INFERIOR - 18) {
+      doc.addPage()
+      y = 20
+    }
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(7.6)
+    doc.setTextColor(7, 19, 43)
+    doc.text(`§ ${s.numero} — ${s.titulo}`, margin, y)
+    y += 4
+
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    if (s.status === 'pendente') {
+      doc.setTextColor(140, 100, 10)
+      const av = doc.splitTextToSize(`PENDENTE — ${s.avisoPendencia}`, contentWidth - 4) as string[]
+      for (const linha of av) {
+        if (y > LIMITE_INFERIOR - 5) {
+          doc.addPage()
+          y = 20
+        }
+        doc.text(linha, margin + 3, y)
+        y += 3.2
+      }
+    } else {
+      doc.setTextColor(50, 50, 55)
+      for (const l of s.linhas) {
+        const par = `${l.rotulo}: ${l.valor ?? '—'}`
+        const ls = doc.splitTextToSize(par, contentWidth - 4) as string[]
+        for (const linha of ls) {
+          if (y > LIMITE_INFERIOR - 5) {
+            doc.addPage()
+            y = 20
+          }
+          doc.text(linha, margin + 3, y)
+          y += 3.2
+        }
+      }
+      for (const item of s.itens || []) {
+        const ls = doc.splitTextToSize(`• ${item}`, contentWidth - 6) as string[]
+        for (const linha of ls) {
+          if (y > LIMITE_INFERIOR - 5) {
+            doc.addPage()
+            y = 20
+          }
+          doc.text(linha, margin + 5, y)
+          y += 3.2
+        }
+      }
+    }
+    y += 2.5
+  }
+
+  return y + 2
+}
+
 export function gerarPdfRelatorioCompleto360(
   rel: RelatorioCompleto360,
   nomeArquivo?: string,
@@ -184,12 +308,6 @@ export function gerarPdfRelatorioCompleto360(
   }
   const w = doc.internal.pageSize.getWidth()
   const h = doc.internal.pageSize.getHeight()
-
-  try {
-    pdfIdentidadeEscritorio(doc)
-  } catch {
-    /* sem marca do escritório — segue com identidade padrão */
-  }
 
   // ---------------- CAPA / SUMÁRIO EXECUTIVO
   doc.setFillColor(...tema.azul)
