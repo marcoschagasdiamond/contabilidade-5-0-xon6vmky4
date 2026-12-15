@@ -54,7 +54,7 @@ export interface OpcoesSecaoSintesePdf {
 interface LayoutCardSintese {
   altura: number
   titulo: string[]
-  pares: Array<{ rotulo: string; valor: string }>
+  pares: Array<{ rotulo: string; valor: string; altura: number }>
   rodapeFonte: string[]
 }
 

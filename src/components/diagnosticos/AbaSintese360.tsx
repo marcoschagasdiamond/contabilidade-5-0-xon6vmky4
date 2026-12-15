@@ -24,7 +24,8 @@ import { formatarMoeda } from '@/lib/calculadoraUtils'
 // variável — exibimos o que houver, nunca quebramos a página.
 // Campos confirmados no banco real (db_query):
 //   simulacoes_calculadora: aliquota_efetiva, economia_anual,
-//     regime_recomendado, ano_base (top-level) + resultados_json.resultadoComparativo.ibsCbs
+//     regime_recomendado, ano_base (top-level) +
+//     resultados_json.resultadoComparativo.ibsCbs (OBJETO — usar totalNominal)
 //   simulacoes_recuperador: total_recuperavel_integral,
 //     total_recuperavel_conservador, total_pis_cofins, total_folha (top-level)
 // ============================================================
@@ -102,11 +103,20 @@ function dataCurta(iso?: string): string {
   return isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR')
 }
 
-/** IBS + CBS separados, do caminho real resultados_json.resultadoComparativo (se houver). */
+/** Valor IBS/CBS do caminho real resultados_json.resultadoComparativo.ibsCbs.
+ *  No banco real `ibsCbs` é um OBJETO (ex.: { totalNominal, aliquotaEfetiva, ... });
+ *  aceita também número puro por segurança, com fallback para undefined. */
 function extrairIbsCbs(resultadosJson: unknown): { ibs?: number; cbs?: number } {
   const res = parseJsonSeguro(resultadosJson)
   const comp = parseJsonSeguro(res.resultadoComparativo)
-  const ibs = numeroSeguro(comp.ibsCbs)
+  const bruto: unknown = comp.ibsCbs
+  let ibs: number | undefined
+  if (bruto !== null && typeof bruto === 'object') {
+    const obj = bruto as Record<string, unknown>
+    ibs = numeroSeguro(obj.totalNominal) ?? numeroSeguro(obj.total)
+  } else {
+    ibs = numeroSeguro(bruto)
+  }
   return { ibs, cbs: undefined }
 }
 

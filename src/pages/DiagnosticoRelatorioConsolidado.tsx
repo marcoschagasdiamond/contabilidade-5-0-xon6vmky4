@@ -80,6 +80,8 @@ export default function DiagnosticoRelatorioConsolidado() {
   const [salvandoSnapshotManual, setSalvandoSnapshotManual] = useState(false)
   const [sucessoSnapshotMsg, setSucessoSnapshotMsg] = useState<string | null>(null)
   const [modalTrocarEmpresaAberto, setModalTrocarEmpresaAberto] = useState(false)
+  // CNPJ resolvido (async) — filtro fallback da Síntese 360°
+  const [cnpjClienteAtivo, setCnpjClienteAtivo] = useState<string | null>(null)
   // Dados da Empresa (Etapa 1) carregados do cadastro do cliente ativo quando a
   // sessão do usuário logado não tem registro próprio em clientes_empresas
   const [dadosEmpresaFallback, setDadosEmpresaFallback] = useState<DadosEmpresaPerfil | null>(null)
@@ -94,7 +96,25 @@ export default function DiagnosticoRelatorioConsolidado() {
 
   // SÍNTESE 360° — mesmas simulações lidas UMA vez na página e compartilhadas
   // entre a aba (via props) e o PDF exportado, para os números nunca divergirem.
-  const cnpjClienteAtivo = resolverCnpjDoCliente(clienteAtivo)
+  // resolverCnpjDoCliente é async (padrão v0.0.480/481 do dossiê): resolve o
+  // CNPJ do cliente/empresa ativo em efeito, nunca durante o render.
+  useEffect(() => {
+    let montado = true
+    if (!clienteAtivoId) {
+      setCnpjClienteAtivo(null)
+      return
+    }
+    resolverCnpjDoCliente(clienteAtivoId)
+      .then((cnpj) => {
+        if (montado) setCnpjClienteAtivo(cnpj || null)
+      })
+      .catch(() => {
+        if (montado) setCnpjClienteAtivo(null)
+      })
+    return () => {
+      montado = false
+    }
+  }, [clienteAtivoId])
   const {
     diagnostico: sinteseDiagnostico,
     calculadora: sinteseCalculadora,
