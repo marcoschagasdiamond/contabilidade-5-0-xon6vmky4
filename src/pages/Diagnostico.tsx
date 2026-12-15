@@ -91,6 +91,12 @@ import { BotaoRetornarDadosIniciais } from '@/components/common/BotaoRetornarDad
 import { useFonteMestraSync } from '@/hooks/useFonteMestraSync'
 import { camposDivergem } from '@/lib/fonteMestra'
 import { PainelSucessoFluxoGuiado } from '@/components/diagnosticos/PainelSucessoFluxoGuiado'
+import { Passo0SelecaoModulos } from '@/components/diagnosticos/Passo0SelecaoModulos'
+import {
+  lerModulosSelecionados,
+  salvarModulosSelecionados,
+  type IdModuloPasso0,
+} from '@/lib/relatorioCompleto360'
 import { useToast } from '@/hooks/use-toast'
 import { useAvisoDiagnosticoSemVinculo } from '@/hooks/useAvisoDiagnosticoSemVinculo'
 import { CampoBuscaCnpj } from '@/components/dadosEmpresa/CampoBuscaCnpj'
@@ -1013,10 +1019,38 @@ export default function Diagnostico() {
     }
   }
 
+  // ---------- PASSO 0: seleção de módulos antes de rodar o diagnóstico ----------
+  // MESMA FONTE da aba "Relatório Completo" do relatório consolidado: localStorage
+  // (lerModulosSelecionados/salvarModulosSelecionados). O diagnóstico só roda
+  // depois de o usuário confirmar a seleção; se ele não escolher nada, todos os
+  // módulos ficam marcados por padrão.
+  const [modulosPasso0, setModulosPasso0] = useState<IdModuloPasso0[]>(() =>
+    lerModulosSelecionados(),
+  )
+  const [passo0Confirmado, setPasso0Confirmado] = useState(false)
+
+  const aoAlternarModuloPasso0 = (id: IdModuloPasso0, marcado: boolean) => {
+    setModulosPasso0((atual) => {
+      if (marcado) return atual.includes(id) ? atual : [...atual, id]
+      const novo = atual.filter((x) => x !== id)
+      return novo.length === 0 ? atual : novo // nunca ficar sem nenhum módulo
+    })
+  }
+  const aoConfirmarPasso0 = () => {
+    salvarModulosSelecionados(modulosPasso0)
+    setPasso0Confirmado(true)
+    const wizardContainer = document.getElementById('wizard-diagnostico-container')
+    if (wizardContainer) {
+      wizardContainer.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
+
   const reiniciarDiagnostico = () => {
     setResultado(null)
     setEtapa(1)
     setLeadEnviado(false)
+    // Nova rodada: volta a perguntar os módulos (Passo 0) antes de rodar.
+    setPasso0Confirmado(false)
     const wizardContainer = document.getElementById('wizard-diagnostico-container')
     if (wizardContainer) {
       wizardContainer.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -1147,13 +1181,32 @@ Economia estimada: R$ ${resultado.economiaAnual.toLocaleString('pt-BR', { minimu
         id="wizard-diagnostico-container"
         className="max-w-[1000px] mx-auto px-4 sm:px-6 -mt-6 scroll-mt-28"
       >
+        {/* ========================================================= */}
+        {/* PASSO 0: ESCOLHA DOS MÓDULOS (antes das etapas)          */}
+        {/* Mesmo estado da aba "Relatório Completo" — localStorage. */}
+        {/* ========================================================= */}
+        {!passo0Confirmado && (
+          <div className="mb-6">
+            <Passo0SelecaoModulos
+              modulos={modulosPasso0}
+              aoAlternar={aoAlternarModuloPasso0}
+              aoConfirmar={aoConfirmarPasso0}
+            />
+            <p className="text-[11px] text-slate-400 text-center mt-2">
+              Padrão: todos os módulos marcados. Desmarque o que não deve entrar nesta rodada — as
+              seções correspondentes do Relatório Completo 360° aparecem como “não
+              incluído/pendente”.
+            </p>
+          </div>
+        )}
+
         {/* BARRA DE CONSUMO FREEMIUM NO TOPO DO WIZARD */}
-        {etapa <= 4 && (
+        {passo0Confirmado && etapa <= 4 && (
           <FreemiumBadge tipo="diagnostico" variante="barra" className="mb-4 shadow-sm" />
         )}
 
         {/* AVISO DE DADOS DA EMPRESA INTEGRADOS (quando etapa <= 4) */}
-        {etapa <= 4 && (
+        {passo0Confirmado && etapa <= 4 && (
           <div className="mb-4 bg-white border border-[#D4AF37]/40 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs min-h-[auto]">
             <div className="flex items-center gap-3 py-1">
               <div className="w-9 h-9 rounded-lg bg-[#07132B] text-[#D4AF37] flex items-center justify-center shrink-0">
@@ -1198,7 +1251,7 @@ Economia estimada: R$ ${resultado.economiaAnual.toLocaleString('pt-BR', { minimu
         )}
 
         {/* BARRA DE PROGRESSO DO WIZARD (se etapa <= 4) */}
-        {etapa <= 4 && (
+        {passo0Confirmado && etapa <= 4 && (
           <div className="bg-white rounded-2xl p-6 sm:p-7 shadow-lg border border-slate-200 mb-8">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs uppercase tracking-wider font-bold text-[#145A32] flex items-center gap-1.5">
@@ -1270,7 +1323,7 @@ Economia estimada: R$ ${resultado.economiaAnual.toLocaleString('pt-BR', { minimu
         {/* ========================================================= */}
         {/* ETAPA 1: SOBRE A EMPRESA */}
         {/* ========================================================= */}
-        {etapa === 1 && (
+        {passo0Confirmado && etapa === 1 && (
           <div className="space-y-6">
             <BannerIdentificacaoEmpresaBloqueada
               origemModulo="diagnostico"
@@ -1905,7 +1958,7 @@ Economia estimada: R$ ${resultado.economiaAnual.toLocaleString('pt-BR', { minimu
         {/* ========================================================= */}
         {/* ETAPA 2: FATURAMENTO (RBT12) */}
         {/* ========================================================= */}
-        {etapa === 2 && (
+        {passo0Confirmado && etapa === 2 && (
           <div className="bg-white rounded-[24px] p-6 sm:p-10 shadow-xl border border-slate-200">
             <div className="mb-8">
               <span className="text-xs font-semibold text-[#145A32] uppercase tracking-wider block mb-1">
@@ -2137,7 +2190,7 @@ Economia estimada: R$ ${resultado.economiaAnual.toLocaleString('pt-BR', { minimu
         {/* ========================================================= */}
         {/* ETAPA 3: FOLHA DE PAGAMENTO (FATOR R) */}
         {/* ========================================================= */}
-        {etapa === 3 && (
+        {passo0Confirmado && etapa === 3 && (
           <div className="bg-white rounded-[24px] p-6 sm:p-10 shadow-xl border border-slate-200">
             <div className="mb-8">
               <span className="text-xs font-semibold text-[#145A32] uppercase tracking-wider block mb-1">
@@ -2356,7 +2409,7 @@ Economia estimada: R$ ${resultado.economiaAnual.toLocaleString('pt-BR', { minimu
         {/* ========================================================= */}
         {/* ETAPA 4: RENTABILIDADE / MARGEM DE LUCRO */}
         {/* ========================================================= */}
-        {etapa === 4 && (
+        {passo0Confirmado && etapa === 4 && (
           <div className="bg-white rounded-[24px] p-6 sm:p-10 shadow-xl border border-slate-200">
             <div className="mb-8">
               <span className="text-xs font-semibold text-[#145A32] uppercase tracking-wider block mb-1">
@@ -2660,7 +2713,7 @@ Economia estimada: R$ ${resultado.economiaAnual.toLocaleString('pt-BR', { minimu
         {/* ========================================================= */}
         {/* ETAPA 5: TELA DE RESULTADO DO DIAGNÓSTICO */}
         {/* ========================================================= */}
-        {etapa === 5 && resultado && (
+        {passo0Confirmado && etapa === 5 && resultado && (
           <div className="space-y-8 animate-fade-in">
             {/* PAINEL DE CONCLUSÃO DA TRILHA DE DIAGNÓSTICOS (ETAPA FINAL) */}
             <PainelSucessoFluxoGuiado

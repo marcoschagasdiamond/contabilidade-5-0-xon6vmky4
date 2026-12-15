@@ -132,8 +132,9 @@ export function AbaRelatorioCompleto({
     lerModulosSelecionados(),
   )
   const modulos = modulosProp ?? modulosInterno
-  const [passo0Confirmado, setPasso0Confirmado] = useState(false)
-  const controlado = Boolean(modulosProp && aoAlternarModulo && aoConfirmarModulos)
+  // Quadro do Passo 0: fica FECHADO por padrão (o relatório vem primeiro) e abre
+  // quando o usuário quer ajustar a seleção; fecha de novo ao confirmar.
+  const [passo0Aberto, setPasso0Aberto] = useState(false)
 
   const pendentes = useMemo(
     () => relatorio.secoes.filter((s) => s.status === 'pendente'),
@@ -161,12 +162,34 @@ export function AbaRelatorioCompleto({
     } else {
       salvarModulosSelecionados(modulos)
     }
-    setPasso0Confirmado(true)
+    setPasso0Aberto(false)
   }
 
   return (
     <div className="space-y-6">
-      {!passo0Confirmado && (
+      {/* BARRA DO PASSO 0: sempre visível (resumo da seleção); o quadro de
+          checkboxes abre só quando o usuário clica em "Ajustar seleção". */}
+      <div
+        className="bg-white rounded-xl border border-[#D4AF37]/40 px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3"
+        data-testid="passo0-barra"
+      >
+        <p className="text-xs text-slate-600">
+          <span className="font-bold text-[#07132B]">Passo 0 — módulos desta rodada:</span>{' '}
+          {MODULOS_PASSO0.filter((m) => modulos.includes(m.id)).length} de {MODULOS_PASSO0.length}{' '}
+          incluídos. Seções de módulos desmarcados aparecem como “não incluído/pendente”.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-expanded={passo0Aberto}
+          onClick={() => setPasso0Aberto((a) => !a)}
+          className="h-8 text-xs border-[#D4AF37] text-[#07132B] hover:bg-amber-50 font-semibold"
+        >
+          {passo0Aberto ? 'Fechar seleção' : 'Ajustar seleção de módulos'}
+        </Button>
+      </div>
+      {passo0Aberto && (
         <Passo0SelecaoModulos
           modulos={modulos}
           aoAlternar={alternarModulo}
