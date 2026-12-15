@@ -264,6 +264,79 @@ export async function vincularDiagnosticoACliente(
   })
 }
 
+export type ChaveFrenteDiagnostico =
+  | 'autoavaliacao_7frentes'
+  | 'comparacao_regimes'
+  | 'analise_fornecedores'
+
+/**
+ * Localiza o registro de ENQUADRAMENTO do cliente (tipo_diagnostico = 'enquadramento'
+ * ou sem tipo — mesmo registro que grava ranking_json/detalhes_reforma_json) e faz
+ * MERGE da frente informada em dados_extra_json, sem tocar nas demais chaves
+ * (ranking_json e detalhes_reforma_json nunca são alterados).
+ *
+ * Se o cliente ainda não tem registro de enquadramento, cria um novo registro
+ * mínimo com tipo_diagnostico='enquadramento' e a frente já gravada, para que a
+ * conclusão de cada frente nunca se perda.
+ *
+ * Nunca lança: falha de rede/autorização é logada e devolve null (a frente segue
+ * persistida no registro próprio dela — 'autoavaliacao'/'regimes'/fornecedores).
+ */
+export async function gravarFrenteNoEnquadramento(
+  clienteId: string,
+  chave: ChaveFrenteDiagnostico,
+  payload: Record<string, any>,
+): Promise<DiagnosticoRecord | null> {
+  if (!clienteId) {
+    console.warn(
+      '[Diagnósticos] gravarFrenteNoEnquadramento: clienteId vazio — frente não espelhada.',
+    )
+    return null
+  }
+
+  const bloco = {
+    ...(payload || {}),
+    atualizado_em: new Date().toISOString(),
+  }
+
+  try {
+    const lista = await getDiagnosticosPorCliente(clienteId)
+    const enquadramento = lista.find(
+      (d) => d.tipo_diagnostico === 'enquadramento' || !d.tipo_diagnostico,
+    )
+
+    if (enquadramento) {
+      const extraAtual = (enquadramento.dados_extra_json as Record<string, any>) || {}
+      const extraNovo = { ...extraAtual, [chave]: bloco }
+      return await atualizarDiagnostico(enquadramento.id, { dados_extra_json: extraNovo })
+    }
+
+    // Sem enquadramento ainda: cria registro mínimo carregando a frente
+    const authUserId = pb.authStore.record?.id || undefined
+    return await pb.collection('diagnosticos').create<DiagnosticoRecord>({
+      user_id: authUserId,
+      cliente_id: clienteId,
+      tipo_diagnostico: 'enquadramento',
+      nome: pb.authStore.record?.name || 'Cliente',
+      email: pb.authStore.record?.email || 'contato@empresa.com.br',
+      telefone: '',
+      empresa: 'Empresa do Cliente',
+      segmento: 'Serviços',
+      rbt12: 0,
+      folha12: 0,
+      margem_lucro: 0,
+      regime_recomendado: 'Simples Nacional',
+      carga_simples: 0,
+      carga_presumido: 0,
+      carga_real: 0,
+      dados_extra_json: { [chave]: bloco },
+    })
+  } catch (err) {
+    console.warn('[Diagnósticos] Falha ao gravar frente no enquadramento:', chave, err)
+    return null
+  }
+}
+
 export async function getDiagnosticoCount(): Promise<number> {
   const result = await pb.collection('diagnosticos').getList(1, 1, {
     fields: 'id',
