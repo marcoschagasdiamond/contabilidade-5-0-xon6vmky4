@@ -162,10 +162,7 @@ export async function salvarSimulacao(dados: {
     try {
       const payload: Record<string, any> = {
         user_id: effectiveUserId,
-        // cliente_id é relation → clientes: um id de empresa (clientes_empresas)
-        // ou de registro excluído é rejeitado pelo servidor com 400
-        // ("cannot resolve relation"). Manda '' quando o id não é de cliente.
-        cliente_id: '',
+        cliente_id: dados.clienteId || '',
         nome: dados.nome.trim(),
         empresa: dados.empresa || dados.parametros.empresa || '',
         cnpj: dados.cnpj || dados.parametros.cnpj || '',
@@ -220,8 +217,24 @@ export async function salvarSimulacao(dados: {
       }
 
       return simulacaoCriada
-    } catch (err) {
-      console.warn('Erro ao salvar no PocketBase, usando fallback local:', err)
+    } catch (err: any) {
+      // Loga o CORPO da resposta do PocketBase — sem isso a causa real do 400
+      // fica invisível (err.response?.data / err.data / err.originalError).
+      const corpoResposta =
+        err?.response?.data ?? err?.data ?? err?.originalError?.response?.data ?? null
+      console.warn(
+        'Erro ao salvar no PocketBase, usando fallback local:',
+        JSON.stringify(
+          {
+            status: err?.status ?? err?.response?.status ?? null,
+            url: err?.url ?? err?.config?.url ?? null,
+            corpo: corpoResposta,
+            mensagem: err?.message,
+          },
+          null,
+          2,
+        ),
+      )
       const local = salvarSimulacaoLocal(
         dados.nome,
         dados.parametros,

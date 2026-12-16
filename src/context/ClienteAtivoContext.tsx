@@ -1,51 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import type { Cliente } from '@/types/cliente'
 import { listarClientes, obterClientePorId } from '@/services/clientes'
-import { getClienteEmpresaPorId } from '@/services/clientesEmpresas'
+import { getClienteEmpresaPorId, lerIdsOrfaos, removerIdOrfao } from '@/services/clientesEmpresas'
 import { useAuth } from '@/context/AuthContext'
 import { toast } from '@/hooks/use-toast'
 
 const STORAGE_CLIENTE_ATIVO_ID_KEY = 'contabilidade50_cliente_ativo_id_v1'
-const STORAGE_IDS_ORFAOS_KEY = 'contabilidade50_ids_cliente_orfaos_v1'
-
-/**
- * Cache local de ids órfãos (clientes_empresas que responderam 404). Sem ele,
- * cada revalidação refazia o GET contra um id que não existe mais — os logs
- * mostravam dezenas de 404 repetidos para o MESMO registro excluído.
- * Persistido no localStorage para sobreviver a reloads (o cache em memória
- * morria a cada F5 e o spam de 404 recomeçava).
- */
-function lerIdsOrfaos(): Set<string> {
-  try {
-    const raw = localStorage.getItem(STORAGE_IDS_ORFAOS_KEY)
-    const lista = raw ? (JSON.parse(raw) as string[]) : []
-    return new Set(Array.isArray(lista) ? lista : [])
-  } catch {
-    return new Set()
-  }
-}
-
-function registrarIdOrfao(id: string): void {
-  if (!id) return
-  try {
-    const ids = lerIdsOrfaos()
-    ids.add(id)
-    localStorage.setItem(STORAGE_IDS_ORFAOS_KEY, JSON.stringify([...ids].slice(-50)))
-  } catch {
-    /* intentionally ignored */
-  }
-}
-
-function removerIdOrfao(id: string): void {
-  if (!id) return
-  try {
-    const ids = lerIdsOrfaos()
-    if (!ids.delete(id)) return
-    localStorage.setItem(STORAGE_IDS_ORFAOS_KEY, JSON.stringify([...ids]))
-  } catch {
-    /* intentionally ignored */
-  }
-}
 
 interface ClienteAtivoContextType {
   clienteAtivo: Cliente | null
@@ -79,21 +39,11 @@ async function idPertenceAoUsuarioLogado(
     return true
   }
 
-  // Já sabemos que este id responde 404: não repete o GET (spam de 404 nos logs)
-  if (lerIdsOrfaos().has(idSalvo)) return false
-
-  try {
-    const emp = await getClienteEmpresaPorId(idSalvo)
-    return !!emp && emp.user_id === usuarioId
-  } catch (err) {
-    // 404 = registro excluído: marca como órfão para nunca mais repetir o GET.
-    // Erros de rede/sessão (401/403/0) NÃO marcam órfão — só ausência real.
-    const status = (err as any)?.status ?? (err as any)?.response?.status
-    if (status === 404) {
-      registrarIdOrfao(idSalvo)
-    }
-    return false
-  }
+  // Já sabemos que este id responde 404: o gate vive DENTRO de
+  // getClienteEmpresaPorId (ponto comum de TODOS os chamadores) e aqui só
+  // precisamos validar a posse do registro.
+  const emp = await getClienteEmpresaPorId(idSalvo)
+  return !!emp && emp.user_id === usuarioId
 }
 
 export function ClienteAtivoProvider({ children }: { children: React.ReactNode }) {

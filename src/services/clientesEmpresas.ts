@@ -429,15 +429,75 @@ export function recordToPerfil(rec: ClienteEmpresaRecord): DadosEmpresaPerfil {
   }
 }
 
+// ==========================================
+// CACHE DE IDS ÓRFÃOS (clientes_empresas que responderam 404)
+// ==========================================
+// Sem ele, cada componente que resolve a empresa ativa refazia o GET contra um
+// id que não existe mais — os logs mostravam dezenas de 404 repetidos para o
+// MESMO registro excluído (ex.: z0hxrpnm8nanas2). O gate vive AQUI, dentro de
+// getClienteEmpresaPorId, porque este é o ponto comum de TODOS os chamadores
+// (ClienteAtivoContext, dossiê /clientes/:id, dashboards, etc.).
+// Persistido no localStorage para sobreviver a reloads.
+
+export const STORAGE_IDS_ORFAOS_KEY = 'contabilidade50_ids_cliente_orfaos_v1'
+
+export function lerIdsOrfaos(): Set<string> {
+  try {
+    const raw = localStorage.getItem(STORAGE_IDS_ORFAOS_KEY)
+    const lista = raw ? (JSON.parse(raw) as string[]) : []
+    return new Set(Array.isArray(lista) ? lista : [])
+  } catch {
+    return new Set()
+  }
+}
+
+export function registrarIdOrfao(id: string): void {
+  if (!id) return
+  try {
+    const ids = lerIdsOrfaos()
+    ids.add(id)
+    localStorage.setItem(STORAGE_IDS_ORFAOS_KEY, JSON.stringify([...ids].slice(-50)))
+  } catch {
+    /* intentionally ignored */
+  }
+}
+
+export function removerIdOrfao(id: string): void {
+  if (!id) return
+  try {
+    const ids = lerIdsOrfaos()
+    if (!ids.delete(id)) return
+    localStorage.setItem(STORAGE_IDS_ORFAOS_KEY, JSON.stringify([...ids]))
+  } catch {
+    /* intentionally ignored */
+  }
+}
+
 /**
- * Busca o registro de Dados da Empresa do usuário autenticado (ou por user_id)
+ * Busca o registro de Dados da Empresa por id, com gate de órfãos:
+ *  - id já marcado como 404 → retorna null SEM refazer o GET (fim do spam de 404);
+ *  - sucesso → sai do cache de órfãos (id voltou a existir);
+ *  - 404 → marca como órfão;
+ *  - 401/403/erro de rede → NÃO marca órfão (só ausência real marca).
  */
 export async function getClienteEmpresaPorId(id: string): Promise<ClienteEmpresaRecord | null> {
   if (!id) return null
+
+  if (lerIdsOrfaos().has(id)) {
+    return null
+  }
+
   try {
     const rec = await pb.collection('clientes_empresas').getOne<ClienteEmpresaRecord>(id)
+    removerIdOrfao(id)
     return rec
   } catch (err) {
+    // 404 = registro excluído: marca como órfão para nunca mais repetir o GET.
+    // Erros de rede/sessão (401/403/0) NÃO marcam órfão — só ausência real.
+    const status = (err as any)?.status ?? (err as any)?.response?.status
+    if (status === 404) {
+      registrarIdOrfao(id)
+    }
     console.warn('Registro de empresa não encontrado por ID:', id, err)
     return null
   }
