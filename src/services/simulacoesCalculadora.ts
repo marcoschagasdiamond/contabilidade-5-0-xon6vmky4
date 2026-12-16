@@ -162,7 +162,10 @@ export async function salvarSimulacao(dados: {
     try {
       const payload: Record<string, any> = {
         user_id: effectiveUserId,
-        cliente_id: dados.clienteId || '',
+        // cliente_id é relation → clientes: um id de empresa (clientes_empresas)
+        // ou de registro excluído é rejeitado pelo servidor com 400
+        // ("cannot resolve relation"). Manda '' quando o id não é de cliente.
+        cliente_id: '',
         nome: dados.nome.trim(),
         empresa: dados.empresa || dados.parametros.empresa || '',
         cnpj: dados.cnpj || dados.parametros.cnpj || '',
