@@ -66,6 +66,8 @@ import {
 } from '@/lib/calculoFornecedores'
 import { listarFornecedores, type FornecedorDiagnostico } from '@/services/fornecedores'
 import { salvarClienteEmpresaNoBanco, recordToPerfil } from '@/services/clientesEmpresas'
+import { notificarFonteMestraAtualizada } from '@/lib/fonteMestra'
+import { salvarDadosEmpresa as salvarNoStorageDadosEmpresa } from '@/types/dadosEmpresa'
 import type { Cliente } from '@/types/cliente'
 import type { AnoBaseSimulacao } from '@/lib/reformaTributaria'
 import { BlocoVedacoesSimples } from '@/components/dadosEmpresa/BlocoVedacoesSimples'
@@ -1087,6 +1089,20 @@ export default function DadosEmpresa() {
           const perfilNovo = recordToPerfil(rec)
           setFormData(perfilNovo)
           hasEditedRef.current = false
+
+          // FONTE MESTRA: o evento 'storage' do navegador NÃO dispara na mesma
+          // aba — Calculadora, Recuperador e Diagnóstico já montados só releriam
+          // no próximo mount. Persiste o perfil NOVO no localStorage (chave única
+          // 'contabilidade5_dados_empresa', sobrescrito pelo perfil completo do
+          // registro recém-criado — nada da empresa anterior sobrevive no merge)
+          // e dispara c50:fonte-mestra-atualizada na MESMA aba, na ordem certa:
+          // primeiro grava, depois notifica (listeners leem o perfil novo).
+          try {
+            salvarNoStorageDadosEmpresa(perfilNovo)
+          } catch {
+            /* ignore */
+          }
+          notificarFonteMestraAtualizada()
           // mantém modoNovaEmpresaRef = true: o sync effect ainda vê o perfil
           // da empresa ANTERIOR no contexto (busca do novo registro em voo) e
           // aplicaria a base velha por cima. O próprio gate sai do modo quando
