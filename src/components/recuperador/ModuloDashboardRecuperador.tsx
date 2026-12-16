@@ -158,6 +158,26 @@ export default function ModuloDashboardRecuperador({
           </div>
         </div>
 
+        {/* NOTA: SELIC × CICLO DE AJUSTE FISCAL (EC 143/2026) */}
+        <div className="flex gap-3 items-start p-4 rounded-xl bg-amber-500/10 border border-amber-400/40">
+          <span className="mt-0.5 shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-400 text-[#07132B] text-[11px] font-bold">
+            !
+          </span>
+          <div className="text-xs leading-relaxed text-amber-100">
+            <strong className="block text-amber-200 mb-0.5">
+              Ponto de atenção — SELIC em ciclo de ajuste fiscal (EC 143/2026):
+            </strong>
+            A correção monetária pela taxa SELIC que compõe o potencial recuperável pode ser afetada
+            pelo ciclo de ajuste fiscal aberto pela EC 143/2026 (gatilho fiscal automático
+            dívida/PIB): um esforço de contenção tende a pressionar a taxa para cima (aumentando o
+            acréscimo nominal), mas também a reduzir a disposição e o fluxo de caixa do fisco para
+            restituir — o que atrasa a liberação efetiva do crédito. Na prática, antecipar a
+            recuperação (PER/DCOMP, compensação imediata) vale mais do que esperar a correção
+            acumulada: crédito recebido hoje financia o caixa; crédito esperado anos na fila da
+            Selic perde valor real e sofre o risco de contingência fiscal.
+          </div>
+        </div>
+
         {/* BOTÕES DE AÇÃO DO DASHBOARD */}
         <div className="flex flex-wrap items-center gap-3 pt-5 mt-5 border-t border-white/10">
           {onLimparDashboard && (

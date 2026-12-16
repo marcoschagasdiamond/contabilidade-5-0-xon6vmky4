@@ -3190,6 +3190,60 @@ routerAdd('GET', '/backend/v1/legislacao/pesquisa', (e) => {
         },
       },
       {
+        id: 'ec-143-2026',
+        titulo: 'Emenda Constitucional nº 143/2026',
+        tipo: 'Emenda Constitucional',
+        numero: '143',
+        ano: 2026,
+        orgao: 'Congresso Nacional',
+        tributo: 'Geral',
+        dataPublicacao: '13/12/2026',
+        ementa:
+          'Altera a Constituição para dispor sobre medidas de equilíbrio fiscal: gatilho fiscal automático (relação dívida/PIB) que pode reduzir até 20% dos benefícios tributários instituídos por lei ordinária, novas regras para precatórios (câmara de conciliação no CNJ, descontos negociáveis e compensação de dívidas de estados e municípios) e demais ajustes da responsabilidade fiscal. Ressalvados os benefícios de nível constitucional (ZFM, reduções previstas na própria LC 214/2025).',
+        linkOficial:
+          'https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/erc2026/emc143.htm',
+        destaque: true,
+        categoria: 'legislacao',
+        natureza: 'mudanca_impacto',
+        prazoVigencia: 'Promulgada em 11/12/2026',
+        alertaVencimento:
+          'Gatilho fiscal automático pode cortar até 20% dos benefícios tributários de lei ordinária; benefícios constitucionais (ZFM, reduções da própria LC 214) ressalvados',
+        etiquetas: {
+          tributos: ['Geral', 'IBS', 'CBS'],
+          segmentos: ['Todos'],
+          regimes: ['Todos'],
+          operacoes: ['Todos'],
+          ramos: ['Todos'],
+        },
+      },
+      {
+        id: 'ec-143-2026',
+        titulo: 'Emenda Constitucional nº 143/2026',
+        tipo: 'Emenda Constitucional',
+        numero: '143',
+        ano: 2026,
+        orgao: 'Congresso Nacional',
+        tributo: 'Geral',
+        dataPublicacao: '13/12/2026',
+        ementa:
+          'Altera a Constituição para dispor sobre medidas de equilíbrio fiscal: gatilho fiscal automático (relação dívida/PIB) que pode reduzir até 20% dos benefícios tributários instituídos por lei ordinária, novas regras para precatórios (câmara de conciliação no CNJ, descontos negociáveis e compensação de dívidas de estados e municípios) e demais ajustes da responsabilidade fiscal. Ressalvados os benefícios de nível constitucional (ZFM, reduções previstas na própria LC 214/2025).',
+        linkOficial:
+          'https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/erc2026/emc143.htm',
+        destaque: true,
+        categoria: 'legislacao',
+        natureza: 'mudanca_impacto',
+        prazoVigencia: 'Promulgada em 11/12/2026',
+        alertaVencimento:
+          'Gatilho fiscal automático pode cortar até 20% dos benefícios tributários de lei ordinária; benefícios constitucionais (ZFM, reduções da própria LC 214) ressalvados',
+        etiquetas: {
+          tributos: ['Geral', 'IBS', 'CBS'],
+          segmentos: ['Todos'],
+          regimes: ['Todos'],
+          operacoes: ['Todos'],
+          ramos: ['Todos'],
+        },
+      },
+      {
         id: 'pln-24-2026',
         titulo: 'Projeto de Lei nº 24/2026 (PLN 24/2026)',
         tipo: 'Projeto de Lei',
@@ -4501,6 +4555,33 @@ routerAdd('POST', '/backend/v1/c50/legislacao/contextual', (e) => {
         alertaVencimento: 'Teste em 2026, vigência CBS 2027',
         etiquetas: {
           tributos: ['IBS', 'CBS', 'IS', 'Geral'],
+          segmentos: ['Todos'],
+          regimes: ['Todos'],
+          operacoes: ['Todos'],
+          ramos: ['Todos'],
+        },
+      },
+      {
+        id: 'ec-143-2026',
+        titulo: 'Emenda Constitucional nº 143/2026',
+        tipo: 'Emenda Constitucional',
+        numero: '143',
+        ano: 2026,
+        orgao: 'Congresso Nacional',
+        tributo: 'Geral',
+        dataPublicacao: '13/12/2026',
+        ementa:
+          'Altera a Constituição para dispor sobre medidas de equilíbrio fiscal: gatilho fiscal automático (relação dívida/PIB) que pode reduzir até 20% dos benefícios tributários instituídos por lei ordinária, novas regras para precatórios (câmara de conciliação no CNJ, descontos negociáveis e compensação de dívidas de estados e municípios) e demais ajustes da responsabilidade fiscal. Ressalvados os benefícios de nível constitucional (ZFM, reduções previstas na própria LC 214/2025).',
+        linkOficial:
+          'https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/erc2026/emc143.htm',
+        destaque: true,
+        categoria: 'legislacao',
+        natureza: 'mudanca_impacto',
+        prazoVigencia: 'Promulgada em 11/12/2026',
+        alertaVencimento:
+          'Gatilho fiscal automático pode cortar até 20% dos benefícios tributários de lei ordinária; benefícios constitucionais (ZFM, reduções da própria LC 214) ressalvados',
+        etiquetas: {
+          tributos: ['Geral', 'IBS', 'CBS'],
           segmentos: ['Todos'],
           regimes: ['Todos'],
           operacoes: ['Todos'],

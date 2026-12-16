@@ -186,9 +186,81 @@ export default function MercadoCreditos() {
           </div>
 
           {/* Aviso Legal Obrigatório */}
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-[#D4AF37]/40 text-xs sm:text-sm text-amber-900 leading-relaxed mb-8">
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-[#D4AF37]/40 text-xs sm:text-sm text-amber-900 leading-relaxed mb-6">
             <strong className="text-amber-950 block mb-1">Aviso Legal Obrigatório:</strong>
             {AVISO_LEGAL_CREDITOS}
+          </div>
+
+          {/* BLOCO INFORMATIVO: NOVAS REGRAS DE PRECATÓRIOS (EC 143/2026) */}
+          <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm mb-8 space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[#07132B] bg-[#D4AF37]/20 border border-[#D4AF37]/40">
+                Nova Regulação
+              </span>
+              <h2 className="font-heading font-bold text-base sm:text-lg text-slate-900">
+                Novas regras de precatórios (EC 143/2026)
+              </h2>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              A Emenda Constitucional nº 143, promulgada em 11/12/2026 e publicada em 13/12/2026,
+              alterou o regime dos precatórios em três pontos que afetam diretamente o mercado
+              secundário:
+            </p>
+            <ul className="space-y-2 text-xs sm:text-sm text-slate-700">
+              <li className="flex gap-2">
+                <span className="text-[#D4AF37] font-bold">•</span>
+                <span>
+                  <strong className="text-slate-900">Câmara de conciliação no CNJ:</strong> passa a
+                  existir instância permanente para resolver conflitos entre credores e devedores
+                  (entes públicos) sobre valores, prioridades e condições de pagamento dos
+                  precatórios.
+                </span>
+              </li>
+              <li className="flex gap-2">
+                <span className="text-[#D4AF37] font-bold">•</span>
+                <span>
+                  <strong className="text-slate-900">Descontos negociáveis:</strong> o credor pode,
+                  expressamente, negociar desconto sobre o valor nominal em troca de pagamento mais
+                  rápido — o deságio deixa de ser apenas prática de mercado e passa a contar com
+                  previsão constitucional.
+                </span>
+              </li>
+              <li className="flex gap-2">
+                <span className="text-[#D4AF37] font-bold">•</span>
+                <span>
+                  <strong className="text-slate-900">
+                    Compensação de dívidas de estados e municípios:
+                  </strong>{' '}
+                  dívidas do ente público podem ser compensadas com créditos do próprio ente,
+                  abrindo caminho para quitações parciais e acordos estruturados.
+                </span>
+              </li>
+            </ul>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                <p className="text-xs font-bold text-emerald-900 mb-1">Se você VENDE</p>
+                <p className="text-xs text-emerald-900/90 leading-relaxed">
+                  Pode ser chamado a negociar desconto sobre o valor nominal — a câmara do CNJ e a
+                  previsão de deságio criam espaço formal para o ente público propor abatimentos.
+                  Avalie o custo de esperar versus o desconto ofertado antes de aceitar qualquer
+                  acordo.
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200">
+                <p className="text-xs font-bold text-amber-900 mb-1">Se você COMPRA</p>
+                <p className="text-xs text-amber-900/90 leading-relaxed">
+                  Ganha poder de barganha (descontos negociáveis tendem a ampliar o universo de
+                  ativos com ágio interessante), mas assume o risco de revisão pelo CNJ: acordos
+                  celebrados podem ser reajustados ou reconsiderados na câmara de conciliação. Exija
+                  due diligence reforçada.
+                </p>
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed border-t border-slate-100 pt-3">
+              Fonte: EC 143/2026 (planalto.gov.br). Esta é uma nota informativa e não constitui
+              aconselhamento jurídico sobre ativo específico — a análise de cada precatório segue
+              com due diligence própria da mesa técnica.
+            </p>
           </div>
 
           {/* Card de CTA para visitante deslogado */}
@@ -340,6 +412,78 @@ export default function MercadoCreditos() {
         <div className="p-4 rounded-2xl bg-amber-500/10 border border-[#D4AF37]/50 text-xs sm:text-sm text-amber-950 leading-relaxed mb-6">
           <strong className="text-amber-900 block mb-0.5">Aviso Legal Obrigatório:</strong>
           {AVISO_LEGAL_CREDITOS}
+        </div>
+
+        {/* BLOCO INFORMATIVO: NOVAS REGRAS DE PRECATÓRIOS (EC 143/2026) */}
+        <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm mb-6 space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[#07132B] bg-[#D4AF37]/20 border border-[#D4AF37]/40">
+              Nova Regulação
+            </span>
+            <h2 className="font-heading font-bold text-base sm:text-lg text-slate-900">
+              Novas regras de precatórios (EC 143/2026)
+            </h2>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            A Emenda Constitucional nº 143, promulgada em 11/12/2026 e publicada em 13/12/2026,
+            alterou o regime dos precatórios em três pontos que afetam diretamente o mercado
+            secundário:
+          </p>
+          <ul className="space-y-2 text-xs sm:text-sm text-slate-700">
+            <li className="flex gap-2">
+              <span className="text-[#D4AF37] font-bold">•</span>
+              <span>
+                <strong className="text-slate-900">Câmara de conciliação no CNJ:</strong> passa a
+                existir instância permanente para resolver conflitos entre credores e devedores
+                (entes públicos) sobre valores, prioridades e condições de pagamento dos
+                precatórios.
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="text-[#D4AF37] font-bold">•</span>
+              <span>
+                <strong className="text-slate-900">Descontos negociáveis:</strong> o credor pode,
+                expressamente, negociar desconto sobre o valor nominal em troca de pagamento mais
+                rápido — o deságio deixa de ser apenas prática de mercado e passa a contar com
+                previsão constitucional.
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="text-[#D4AF37] font-bold">•</span>
+              <span>
+                <strong className="text-slate-900">
+                  Compensação de dívidas de estados e municípios:
+                </strong>{' '}
+                dívidas do ente público podem ser compensadas com créditos do próprio ente, abrindo
+                caminho para quitações parciais e acordos estruturados.
+              </span>
+            </li>
+          </ul>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+              <p className="text-xs font-bold text-emerald-900 mb-1">Se você VENDE</p>
+              <p className="text-xs text-emerald-900/90 leading-relaxed">
+                Pode ser chamado a negociar desconto sobre o valor nominal — a câmara do CNJ e a
+                previsão de deságio criam espaço formal para o ente público propor abatimentos.
+                Avalie o custo de esperar versus o desconto ofertado antes de aceitar qualquer
+                acordo.
+              </p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200">
+              <p className="text-xs font-bold text-amber-900 mb-1">Se você COMPRA</p>
+              <p className="text-xs text-amber-900/90 leading-relaxed">
+                Ganha poder de barganha (descontos negociáveis tendem a ampliar o universo de ativos
+                com ágio interessante), mas assume o risco de revisão pelo CNJ: acordos celebrados
+                podem ser reajustados ou reconsiderados na câmara de conciliação. Exija due
+                diligence reforçada.
+              </p>
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-500 leading-relaxed border-t border-slate-100 pt-3">
+            Fonte: EC 143/2026 (planalto.gov.br). Esta é uma nota informativa e não constitui
+            aconselhamento jurídico sobre ativo específico — a análise de cada precatório segue com
+            due diligence própria da mesa técnica.
+          </p>
         </div>
 
         {/* PAINEL DE FILTROS DIAMOND GROUP */}
