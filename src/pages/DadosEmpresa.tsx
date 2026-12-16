@@ -40,7 +40,7 @@ import {
 } from '@/lib/validacaoDadosFiscais'
 import { IndicadorValidadeFiscal } from '@/components/dadosEmpresa/IndicadorValidadeFiscal'
 import { IndicativoClienteAtivoTopo } from '@/components/dadosEmpresa/IndicativoClienteAtivoTopo'
-import { ModalCliente } from '@/components/clientes/ModalCliente'
+
 import { PainelAvisosCoerencia } from '@/components/dadosEmpresa/PainelAvisosCoerencia'
 import { SecaoImportacaoDocumentosFiscais } from '@/components/dadosEmpresa/SecaoImportacaoDocumentosFiscais'
 import { SecaoVinculosSocietarios } from '@/components/dadosEmpresa/SecaoVinculosSocietarios'
@@ -65,6 +65,8 @@ import {
   calcularResumoCarteiraFornecedores,
 } from '@/lib/calculoFornecedores'
 import { listarFornecedores, type FornecedorDiagnostico } from '@/services/fornecedores'
+import { salvarClienteEmpresaNoBanco, recordToPerfil } from '@/services/clientesEmpresas'
+import type { Cliente } from '@/types/cliente'
 import type { AnoBaseSimulacao } from '@/lib/reformaTributaria'
 import { BlocoVedacoesSimples } from '@/components/dadosEmpresa/BlocoVedacoesSimples'
 import { BlocoVedacoesRegimes } from '@/components/dadosEmpresa/BlocoVedacoesRegimes'
@@ -202,6 +204,11 @@ export default function DadosEmpresa() {
   // contexto (empresaVinculadaId) e para a busca por cliente ativo.
   const empresaIdParaRascunho =
     clienteAtivo?.empresa_id || clienteAtivo?.id || empresaVinculadaId || null
+  // Rascunho DEDICADO do modo nova empresa: nesta janela empresaIdParaRascunho
+  // ainda aponta para a empresa ANTERIOR — o autosave nunca deve gravar nela.
+  const chaveRascunhoAtual = modoNovaEmpresaIdentificacao
+    ? `${CHAVE_RASCUNHO_LEGADO}_nova_empresa`
+    : chaveRascunhoEmpresa(empresaIdParaRascunho)
   const [formData, setFormData] = useState<DadosEmpresaPerfil>(() => dadosEmpresa)
   // Últimos vínculos societários vistos pelo efeito de hidratação — usado para
   // distinguir "veio do banco/rascunho" de "editado pelo usuário".
@@ -218,7 +225,12 @@ export default function DadosEmpresa() {
   const [salvoComSucesso, setSalvoComSucesso] = useState(false)
   const [mensagemErro, setMensagemErro] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [modalNovoClienteAberto, setModalNovoClienteAberto] = useState(false)
+  // FLUXO "CADASTRAR OUTRA EMPRESA" (sem ficha "Novo Cliente"): a identificação
+  // abre 100% em branco e o registro da empresa só nasce quando o usuário
+  // SALVA a identificação. Nenhum dado da empresa anterior vaza para o form.
+  const [modoNovaEmpresaIdentificacao, setModoNovaEmpresaIdentificacao] = useState(false)
+  const modoNovaEmpresaRef = React.useRef(false)
+  const [criandoNovaEmpresa, setCriandoNovaEmpresa] = useState(false)
 
   // RELATÓRIO DE FORNECEDORES (visão somente leitura da carteira, aba Parâmetros)
   const [modalRelatorioFornecedoresAberto, setModalRelatorioFornecedoresAberto] = useState(false)
@@ -357,7 +369,22 @@ export default function DadosEmpresa() {
   // Sincroniza apenas no primeiro carregamento ou na troca de cliente ativo,
   // sem sobrescrever dados que o usuário já começou a digitar
   useEffect(() => {
-    const houveTrocaDeCliente = lastEmpresaIdRef.current !== empresaIdParaRascunho
+    // Modo "nova empresa": a identificação fica em branco — a base da empresa
+    // anterior NUNCA é reaplicada aqui (fonte do bug v0.0.544: o sync aplicava
+    // o perfil velho por cima do formulário em branco).
+    const trocouEmpresa = lastEmpresaIdRef.current !== empresaIdParaRascunho
+    if (modoNovaEmpresaRef.current) {
+      lastEmpresaIdRef.current = empresaIdParaRascunho
+      if (trocouEmpresa) {
+        // Usuário trocou de cliente ativo no meio: sai do modo nova empresa
+        // e volta a hidratar normalmente o cliente recém-selecionado.
+        modoNovaEmpresaRef.current = false
+        setModoNovaEmpresaIdentificacao(false)
+        hasEditedRef.current = false
+      }
+      return
+    }
+    const houveTrocaDeCliente = trocouEmpresa
     if (houveTrocaDeCliente) {
       lastEmpresaIdRef.current = empresaIdParaRascunho
       hasEditedRef.current = false
@@ -370,6 +397,43 @@ export default function DadosEmpresa() {
       aplicarBaseComRascunho(empresaIdParaRascunho, dadosEmpresa)
     }
   }, [dadosEmpresa, empresaIdParaRascunho, aplicarBaseComRascunho])
+
+  // "Cadastrar outra empresa" SEM ficha: vai DIRETO à aba Identificação com os
+  // campos em branco. Nada é gravado aqui — o registro da empresa nova só
+  // nasce quando o usuário salvar a identificação (handleSubmit).
+  const iniciarNovaEmpresaIdentificacao = React.useCallback(() => {
+    modoNovaEmpresaRef.current = true
+    setModoNovaEmpresaIdentificacao(true)
+    hasEditedRef.current = false
+    setErrors({})
+    setMensagemErro(null)
+    setSalvoComSucesso(false)
+    setAbaAtiva('identificacao')
+    lastEmpresaIdRef.current = null
+    setFormData({
+      ...DADOS_EMPRESA_PADRAO,
+      nomeContato: '',
+      nomeEmpresa: '',
+      cnpj: '',
+      email: '',
+      telefone: '',
+      faturamentoMensal: 0,
+      folhaPagamentoMensal: 0,
+      vinculosSocietarios: [],
+      cnaesSecundarios: [],
+      historicoDocumentosFiscais: [],
+      documentoFiscalImportado: undefined,
+      dadosCnpjConsulta: undefined,
+      dadosCnaeConsulta: undefined,
+      atualizadoEm: undefined,
+    } as unknown as DadosEmpresaPerfil)
+    try {
+      localStorage.removeItem(`${CHAVE_RASCUNHO_LEGADO}_nova_empresa`)
+    } catch {
+      /* ignore */
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
 
   // Persistência imediata dos Vínculos Societários: grava no registro da
   // empresa ATIVA (clientes_empresas) com debounce curto assim que alterados,
@@ -573,13 +637,13 @@ export default function DadosEmpresa() {
     if (typeof window === 'undefined') return
     const timer = setTimeout(() => {
       try {
-        localStorage.setItem(chaveRascunhoEmpresa(empresaIdParaRascunho), JSON.stringify(formData))
+        localStorage.setItem(chaveRascunhoAtual, JSON.stringify(formData))
       } catch (err) {
         console.warn('Erro ao salvar rascunho no localStorage:', err)
       }
     }, 600)
     return () => clearTimeout(timer)
-  }, [formData, empresaIdParaRascunho, chaveRascunhoEmpresa])
+  }, [formData, chaveRascunhoAtual])
 
   // Handlers monetários
   const handleFaturamentoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -970,6 +1034,88 @@ export default function DadosEmpresa() {
       setFormData(dadosParaSalvar)
     }
 
+    // FLUXO NOVA EMPRESA: o registro da empresa nasce AGORA, ao salvar a
+    // identificação (antes, a ficha "Novo Cliente" criava só um registro em
+    // `clientes`, sem empresa_id/clientes_empresas — a empresa ficava
+    // desvinculada até o primeiro salvar). Cria o registro em
+    // clientes_empresas, torna a empresa nova o Cliente Ativo e semeia o
+    // formulário com o perfil recém-gravado (a Calculadora, o Recuperador e o
+    // Diagnóstico leem o mesmo DadosEmpresaContext — partem dela sem redigitar;
+    // dashboards nascem em branco porque não existe histórico para o novo id).
+    if (modoNovaEmpresaRef.current) {
+      if (!user?.id) {
+        setMensagemErro('Sessão expirada — entre novamente para cadastrar a nova empresa.')
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+      setCriandoNovaEmpresa(true)
+      ;(async () => {
+        try {
+          const rec = await salvarClienteEmpresaNoBanco(dadosParaSalvar, user.id)
+          const novoCliente: Cliente = {
+            id: rec.id,
+            nome: rec.nome_empresa || dadosParaSalvar.nomeEmpresa || 'Nova empresa',
+            cnpj_cpf: rec.cnpj || dadosParaSalvar.cnpj || '',
+            uf: rec.uf_origem || dadosParaSalvar.ufOrigem || '',
+            segmento: (rec.segmento as any) || dadosParaSalvar.segmento || 'Serviços',
+            regime_atual: rec.regime_atual || dadosParaSalvar.regimeAtual || 'Simples Nacional',
+            email: rec.email || dadosParaSalvar.email || '',
+            telefone: rec.telefone || dadosParaSalvar.telefone || '',
+            origem_fonte: 'clientes_empresas',
+            empresa_id: rec.id,
+          } as unknown as Cliente
+          adicionarCliente(novoCliente)
+          selecionarClienteAtivo(novoCliente)
+
+          const perfilNovo = recordToPerfil(rec)
+          setFormData(perfilNovo)
+          hasEditedRef.current = false
+          // mantém modoNovaEmpresaRef = true: o sync effect ainda vê o perfil
+          // da empresa ANTERIOR no contexto (busca do novo registro em voo) e
+          // aplicaria a base velha por cima. O próprio gate sai do modo quando
+          // empresaIdParaRascunho muda para o id do registro recém-criado.
+
+          try {
+            localStorage.removeItem(`${CHAVE_RASCUNHO_LEGADO}_nova_empresa`)
+            localStorage.removeItem(CHAVE_RASCUNHO_LEGADO)
+            localStorage.removeItem(chaveRascunhoEmpresa(rec.id))
+          } catch {
+            /* ignore */
+          }
+
+          setMensagemErro(null)
+          setSalvoComSucesso(true)
+
+          if (user.id) {
+            import('@/services/onboarding').then(({ salvarProgressoOnboarding }) => {
+              salvarProgressoOnboarding(user.id, { passo_empresa_concluido: true }).catch((e) =>
+                console.warn('[Onboarding] Erro ao marcar passo empresa:', e),
+              )
+            })
+          }
+
+          if (destinoFinal) {
+            setTimeout(() => navigate(destinoFinal), 1200)
+          } else {
+            setTimeout(() => setSalvoComSucesso(false), 4000)
+          }
+        } catch (err) {
+          console.error('Erro ao criar a nova empresa:', err)
+          setSalvoComSucesso(false)
+          const msg =
+            (err as any)?.message ||
+            (typeof err === 'string'
+              ? err
+              : 'Não foi possível criar o registro da nova empresa. Tente novamente.')
+          setMensagemErro(`Erro ao cadastrar a nova empresa: ${msg}`)
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        } finally {
+          setCriandoNovaEmpresa(false)
+        }
+      })()
+      return
+    }
+
     const alteracoes = calcularDiffDadosEmpresa(dadosEmpresa, dadosParaSalvar)
 
     salvar(dadosParaSalvar)
@@ -1010,7 +1156,7 @@ export default function DadosEmpresa() {
           })
         }
         try {
-          localStorage.removeItem(chaveRascunhoEmpresa(empresaIdParaRascunho))
+          localStorage.removeItem(chaveRascunhoAtual)
           localStorage.removeItem(CHAVE_RASCUNHO_LEGADO)
         } catch {
           /* ignore */
@@ -1041,7 +1187,9 @@ export default function DadosEmpresa() {
     if (window.confirm('Deseja restaurar os valores padrão sugeridos pela Contabilidade 5.0?')) {
       restaurarPadrao()
       try {
+        localStorage.removeItem(chaveRascunhoAtual)
         localStorage.removeItem(chaveRascunhoEmpresa(empresaIdParaRascunho))
+        localStorage.removeItem(`${CHAVE_RASCUNHO_LEGADO}_nova_empresa`)
         localStorage.removeItem(CHAVE_RASCUNHO_LEGADO)
       } catch {
         /* ignore */
@@ -1697,9 +1845,7 @@ export default function DadosEmpresa() {
           />
 
           {/* INDICATIVO DO CLIENTE ATIVO (ANALISTA / MASTER / ADMIN) */}
-          <IndicativoClienteAtivoTopo
-            onCadastrarNovaEmpresa={() => setModalNovoClienteAberto(true)}
-          />
+          <IndicativoClienteAtivoTopo onCadastrarNovaEmpresa={iniciarNovaEmpresaIdentificacao} />
 
           {/* BANNER EXPLICATIVO / HUB DE MÓDULOS ALIMENTADOS */}
           <div className="bg-gradient-to-r from-[#07132B] via-[#0D1D3A] to-[#07132B] rounded-2xl p-6 sm:p-8 text-white border border-[#D4AF37]/40 shadow-xl relative overflow-hidden">
@@ -4066,7 +4212,7 @@ export default function DadosEmpresa() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setModalNovoClienteAberto(true)}
+                  onClick={iniciarNovaEmpresaIdentificacao}
                   className="w-full sm:w-auto h-12 px-6 rounded-xl font-heading font-semibold text-sm border-slate-300 text-slate-800 hover:bg-slate-100 flex items-center justify-center gap-2"
                 >
                   <UserPlus className="w-4 h-4 text-[#D4AF37]" />
@@ -4075,11 +4221,17 @@ export default function DadosEmpresa() {
               )}
               <Button
                 type="submit"
-                disabled={isSalvando}
+                disabled={isSalvando || criandoNovaEmpresa}
                 className="w-full sm:w-auto h-12 px-8 rounded-xl font-heading font-semibold text-base text-[#0A1A13] bg-[#2ECC71] hover:bg-[#27AE60] shadow-[0_4px_14px_rgba(46,204,113,0.35)] hover:shadow-[0_6px_20px_rgba(46,204,113,0.5)] transition-all duration-200 hover:-translate-y-0.5 btn-press flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 <Save className="w-5 h-5 stroke-[2.5]" />
-                <span>{isSalvando ? 'Salvando...' : 'Salvar Dados da Empresa'}</span>
+                <span>
+                  {criandoNovaEmpresa
+                    ? 'Cadastrando empresa...'
+                    : isSalvando
+                      ? 'Salvando...'
+                      : 'Salvar Dados da Empresa'}
+                </span>
               </Button>
             </div>
           </div>
@@ -4152,25 +4304,8 @@ export default function DadosEmpresa() {
         detalhamento={relatorioFornecedores?.detalhamento ?? []}
       />
 
-      {/* MODAL DE CADASTRO DE NOVO CLIENTE / OUTRA EMPRESA (ANALISTA / MASTER / ADMIN) */}
-      <ModalCliente
-        open={modalNovoClienteAberto}
-        onOpenChange={setModalNovoClienteAberto}
-        clienteParaEditar={null}
-        onSalvoComSucesso={(clienteNovo) => {
-          // Fluxo "Cadastrar Outra Empresa": a empresa recém-criada vira Cliente
-          // Ativo IMEDIATAMENTE (troca o id em cache/localStorage — o contexto
-          // reinicia a identificação com os dados dela) e o formulário volta ao
-          // estado limpo, pronto para a nova análise. Sem isso, o quadro
-          // continuava mostrando os dados da empresa anterior.
-          adicionarCliente(clienteNovo)
-          selecionarClienteAtivo(clienteNovo)
-          hasEditedRef.current = false
-          setErrors({})
-          setMensagemErro(null)
-          setSalvoComSucesso(false)
-        }}
-      />
+      {/* MODAL "NOVO CLIENTE" REMOVIDO: "Cadastrar outra empresa" vai direto à
+          aba Identificação em branco; o registro nasce ao salvar (handleSubmit). */}
 
       {/* Modal de Confirmação para Troca de Segmento via CNAE Principal */}
       <Dialog
