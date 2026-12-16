@@ -204,11 +204,6 @@ export default function DadosEmpresa() {
   // contexto (empresaVinculadaId) e para a busca por cliente ativo.
   const empresaIdParaRascunho =
     clienteAtivo?.empresa_id || clienteAtivo?.id || empresaVinculadaId || null
-  // Rascunho DEDICADO do modo nova empresa: nesta janela empresaIdParaRascunho
-  // ainda aponta para a empresa ANTERIOR — o autosave nunca deve gravar nela.
-  const chaveRascunhoAtual = modoNovaEmpresaIdentificacao
-    ? `${CHAVE_RASCUNHO_LEGADO}_nova_empresa`
-    : chaveRascunhoEmpresa(empresaIdParaRascunho)
   const [formData, setFormData] = useState<DadosEmpresaPerfil>(() => dadosEmpresa)
   // Últimos vínculos societários vistos pelo efeito de hidratação — usado para
   // distinguir "veio do banco/rascunho" de "editado pelo usuário".
@@ -231,6 +226,13 @@ export default function DadosEmpresa() {
   const [modoNovaEmpresaIdentificacao, setModoNovaEmpresaIdentificacao] = useState(false)
   const modoNovaEmpresaRef = React.useRef(false)
   const [criandoNovaEmpresa, setCriandoNovaEmpresa] = useState(false)
+  // Rascunho DEDICADO do modo nova empresa (declarado AQUI, depois dos estados,
+  // para não referenciar estado antes da declaração — erro TS da v0.0.546):
+  // nesta janela empresaIdParaRascunho ainda aponta para a empresa ANTERIOR —
+  // o autosave nunca deve gravar nela.
+  const chaveRascunhoAtual = modoNovaEmpresaIdentificacao
+    ? `${CHAVE_RASCUNHO_LEGADO}_nova_empresa`
+    : chaveRascunhoEmpresa(empresaIdParaRascunho)
 
   // RELATÓRIO DE FORNECEDORES (visão somente leitura da carteira, aba Parâmetros)
   const [modalRelatorioFornecedoresAberto, setModalRelatorioFornecedoresAberto] = useState(false)
@@ -434,6 +436,21 @@ export default function DadosEmpresa() {
     }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
+
+  // DEEP-LINK de outras telas (ex.: Calculadora IBS/CBS, Módulo 1):
+  // /dados-empresa?aba=identificacao&modo=nova-empresa abre a identificação
+  // 100% em branco, SEM ficha "Novo Cliente" — mesmo comportamento do botão
+  // "Cadastrar Outra Empresa" desta página.
+  useEffect(() => {
+    const abaParam = searchParams.get('aba')
+    if (abaParam && ABAS_FORMULARIO.some((a) => a.id === abaParam)) {
+      setAbaAtiva(abaParam as AbaId)
+    }
+    if (searchParams.get('modo') === 'nova-empresa' && !modoNovaEmpresaRef.current) {
+      iniciarNovaEmpresaIdentificacao()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, iniciarNovaEmpresaIdentificacao])
 
   // Persistência imediata dos Vínculos Societários: grava no registro da
   // empresa ATIVA (clientes_empresas) com debounce curto assim que alterados,
