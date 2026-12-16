@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T14:56:55.295Z",
+  "generatedAt": "2026-12-16T15:17:33.405Z",
   "collections": [
     {
       "name": "users",
@@ -4368,6 +4368,57 @@
         "CREATE INDEX idx_matriz_artigos_lei ON matriz_artigos (lei)",
         "CREATE INDEX idx_matriz_artigos_bloco ON matriz_artigos (bloco)"
       ]
+    },
+    {
+      "name": "versoes_analise",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com') && @request.body.user_id = @request.auth.id",
+        "update": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com') && user_id = @request.auth.id",
+        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com') && user_id = @request.auth.id"
+      },
+      "fields": [
+        {
+          "name": "norma_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "versao",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "conteudo_json",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "autor",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "user_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_versoes_analise_norma ON versoes_analise (norma_id, versao)"]
     }
   ]
 }

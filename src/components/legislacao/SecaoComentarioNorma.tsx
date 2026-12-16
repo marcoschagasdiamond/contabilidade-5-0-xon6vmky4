@@ -10,6 +10,7 @@ import {
   atualizarFichaNorma,
   FichaNormaRadar,
 } from '@/services/fichasNormasRadar'
+import TimelineVersoesAnalise from '@/components/legislacao/TimelineVersoesAnalise'
 
 export interface DadosNormaFicha {
   titulo: string
@@ -115,6 +116,8 @@ export default function SecaoComentarioNorma({ norma, chaveNorma }: Props) {
   const [comentario, setComentario] = useState('')
   const [regraAntiga, setRegraAntiga] = useState('')
   const [regraNova, setRegraNova] = useState('')
+  /** muda a cada salvamento → a timeline de versões recarrega */
+  const [refreshVersoes, setRefreshVersoes] = useState(0)
   const refTextarea = useRef<HTMLTextAreaElement>(null)
 
   const urlOficial = resolverUrlOficial(norma.linkOficial, norma.orgao)
@@ -154,23 +157,21 @@ export default function SecaoComentarioNorma({ norma, chaveNorma }: Props) {
     if (!user) return
     setSalvando(true)
     try {
+      const conteudo = { comentario, regra_antiga: regraAntiga, regra_nova: regraNova }
       if (ficha) {
-        const atualizada = await atualizarFichaNorma(ficha.id, {
-          comentario,
-          regra_antiga: regraAntiga,
-          regra_nova: regraNova,
-        })
+        const atualizada = await atualizarFichaNorma(ficha.id, conteudo)
         setFicha(atualizada)
       } else {
         const criada = await criarFichaNorma(
           chaveNorma,
-          { comentario, regra_antiga: regraAntiga, regra_nova: regraNova },
+          conteudo,
           user.id,
           (user as any).name || (user as any).email || 'Usuário',
         )
         setFicha(criada)
       }
       setEditando(false)
+      setRefreshVersoes((n) => n + 1)
       toast({ title: 'Análise salva', description: 'Comentário e comparativo registrados.' })
     } catch (err: any) {
       toast({
@@ -184,6 +185,7 @@ export default function SecaoComentarioNorma({ norma, chaveNorma }: Props) {
   }
 
   const temConteudo = !!(ficha?.comentario || ficha?.regra_antiga || ficha?.regra_nova)
+  const temRascunho = !!(comentario || regraAntiga || regraNova)
 
   return (
     <div className="space-y-4" data-testid={`ficha-norma-${chaveNorma}`}>
@@ -367,6 +369,21 @@ export default function SecaoComentarioNorma({ norma, chaveNorma }: Props) {
           </p>
         )}
       </div>
+
+      {/* Histórico de versões da análise (migração 0114): timeline com data/autor,
+          botão 'Salvar nova versão' (snapshot do estado atual dos comentários) e
+          exclusão somente para analista/master. RefreshToken dispara recarga após
+          salvar comentário — gravação de versão permanece decisão do usuário. */}
+      <TimelineVersoesAnalise
+        chaveNorma={chaveNorma}
+        conteudoAtual={{
+          comentario: editando ? comentario : ficha?.comentario || '',
+          regra_antiga: editando ? regraAntiga : ficha?.regra_antiga || '',
+          regra_nova: editando ? regraNova : ficha?.regra_nova || '',
+        }}
+        podeSalvarVersao={!!user && (editando ? temRascunho : temConteudo)}
+        refreshToken={refreshVersoes}
+      />
     </div>
   )
 }
