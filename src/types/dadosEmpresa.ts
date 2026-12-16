@@ -12,6 +12,27 @@ import {
   SubatividadeTipo,
 } from '@/types/calculadoraIbsCbs'
 import { AnoBaseSimulacao } from '@/lib/reformaTributaria'
+import type { TratamentoTributarioNcm } from '@/lib/ncmCalculadora'
+
+// ============================================================================
+// COMPOSIÇÃO DE FATURAMENTO POR NCM/NBS (Fonte Mestra)
+// Itens de receita da empresa com código NCM (mercadorias) ou NBS (serviços),
+// cClassTrib, valor mensal e % do faturamento. Alimenta Calculadora IBS/CBS,
+// Recuperador de Créditos e Relatório Completo 360° via notificarFonteMestraAtualizada().
+// Empresa nova nasce SEMPRE com composicaoNcmNbs: [] (isolamento por empresa).
+// ============================================================================
+export interface ItemComposicaoNcmNbs {
+  id: string
+  codigo: string // NCM (8 dígitos) ou NBS (9 dígitos), com ou sem pontuação
+  tipoCodigo?: 'ncm' | 'nbs' // inferido pelo tamanho/dígitos quando ausente
+  descricao: string
+  cClassTrib?: string // código do catálogo cClassTrib (cClassTribCatalogo.ts)
+  valorMensal: number // R$ / mês
+  percentualFaturamento: number // % do faturamento total (recalculado ao salvar)
+  tratamentoManual?: TratamentoTributarioNcm // override manual; sem ele, deriva do NCM
+  origem?: 'manual' | 'importacao' // importacao = NF-e/CSV trazidos pela página
+  atualizadoEm?: string
+}
 
 export interface DadosEmpresaPerfil {
   // Bloco 1: Dados operacionais da empresa (fiel ao Passo 1 do Diagnóstico)
@@ -169,6 +190,9 @@ export interface DadosEmpresaPerfil {
   // Vedações legais ao MEI (Resolução CGSN 140/2018, art. 3º)
   vedacoesMei?: string[] // ids de vedacoesRegimes.ts ('mei_atividade_nao_permitida'…)
   vedacaoMeiOutra?: string // texto livre "Outra (descrever)"
+
+  // Composição de faturamento por NCM/NBS (Fonte Mestra)
+  composicaoNcmNbs?: ItemComposicaoNcmNbs[]
 }
 
 export interface ItemCnaeSecundarioSalvo {
@@ -593,6 +617,9 @@ export const DADOS_EMPRESA_PADRAO: DadosEmpresaPerfil = {
   // Vedações legais ao MEI (Resolução CGSN 140/2018)
   vedacoesMei: [],
   vedacaoMeiOutra: '',
+
+  // Composição de faturamento por NCM/NBS — empresa nova abre em branco
+  composicaoNcmNbs: [],
 }
 
 const STORAGE_KEY = 'contabilidade5_dados_empresa'
