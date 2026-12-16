@@ -143,6 +143,21 @@ const NORMAS_CHAVE_REFORMA: NormaChaveReforma[] = [
     linkOficial:
       'https://cgibs.gov.br/upload/arquivos/202612/02165956-resolucao-cgibs-n-23-2026.pdf',
   },
+  {
+    id: 'ec-143-2026',
+    pilar: 'Ajuste fiscal e benefícios',
+    titulo: 'Emenda Constitucional nº 143/2026 — Ajuste Fiscal',
+    tipo: 'Emenda Constitucional',
+    numero: '143/2026',
+    ano: 2026,
+    orgao: 'Congresso Nacional',
+    tributo: 'Benefícios fiscais / Precatórios',
+    dataPublicacao: '13/12/2026',
+    ementa:
+      'Institui ajuste fiscal com gatilho automático: quando a relação dívida/PIB sobe, dispara-se contenção de despesa primária (crescimento real das despesas limitado). Autoriza a redução de ATÉ 20% em benefícios tributários de LEI ORDINÁRIA, com ressalva dos benefícios de patamar constitucional (Zona Franca de Manaus e as reduções da própria LC 214/2025). Cria a Cide sobre serviços digitais de grandes empresas e novo regime de precatórios (câmara de conciliação no CNJ, descontos negociáveis e compensação de dívidas de estados e municípios). Mantém o IPI até que o Imposto Seletivo entre em operação.',
+    linkOficial:
+      'https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/erc2026/emc143.htm',
+  },
 ]
 
 export default function Legislacao() {
