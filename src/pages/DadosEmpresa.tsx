@@ -179,7 +179,7 @@ export default function DadosEmpresa() {
     restaurarPadrao,
     empresaVinculadaId,
   } = useDadosEmpresa()
-  const { clienteAtivo } = useClienteAtivo()
+  const { clienteAtivo, adicionarCliente, selecionarClienteAtivo } = useClienteAtivo()
 
   const [historicoAuditoria, setHistoricoAuditoria] = useState<HistoricoDadosEmpresaRegistro[]>([])
   const [carregandoHistorico, setCarregandoHistorico] = useState(false)
@@ -4157,9 +4157,18 @@ export default function DadosEmpresa() {
         open={modalNovoClienteAberto}
         onOpenChange={setModalNovoClienteAberto}
         clienteParaEditar={null}
-        onSalvoComSucesso={() => {
-          // O ModalCliente dispara o toast com ToastAction 'Tornar Cliente Ativo'
-          // Nenhuma duplicação de toast é necessária aqui.
+        onSalvoComSucesso={(clienteNovo) => {
+          // Fluxo "Cadastrar Outra Empresa": a empresa recém-criada vira Cliente
+          // Ativo IMEDIATAMENTE (troca o id em cache/localStorage — o contexto
+          // reinicia a identificação com os dados dela) e o formulário volta ao
+          // estado limpo, pronto para a nova análise. Sem isso, o quadro
+          // continuava mostrando os dados da empresa anterior.
+          adicionarCliente(clienteNovo)
+          selecionarClienteAtivo(clienteNovo)
+          hasEditedRef.current = false
+          setErrors({})
+          setMensagemErro(null)
+          setSalvoComSucesso(false)
         }}
       />
 
