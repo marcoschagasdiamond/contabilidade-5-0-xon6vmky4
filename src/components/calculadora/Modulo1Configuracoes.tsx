@@ -43,7 +43,7 @@ import { Slider } from '@/components/ui/slider'
 import { useClienteAtivo } from '@/context/ClienteAtivoContext'
 import { useDadosEmpresa } from '@/context/DadosEmpresaContext'
 import { BannerIdentificacaoEmpresaBloqueada } from '@/components/dadosEmpresa/BannerIdentificacaoEmpresaBloqueada'
-import { ModalCliente } from '@/components/clientes/ModalCliente'
+import { useNavigate } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import {
   ModalImportarFaturamento,
@@ -78,7 +78,7 @@ export default function Modulo1Configuracoes({
     recarregarClientes,
   } = useClienteAtivo()
   const { dadosEmpresa } = useDadosEmpresa()
-  const [modalNovoClienteAberto, setModalNovoClienteAberto] = React.useState(false)
+  const navigate = useNavigate()
   const [modalImportarFaturamentoAberto, setModalImportarFaturamentoAberto] = React.useState(false)
 
   const handleConfirmarImportacaoFaturamento = (dados: DadosFaturamentoImportados) => {
@@ -356,10 +356,11 @@ export default function Modulo1Configuracoes({
                 </span>
               </div>
 
-              {/* Botão de texto Cadastrar Novo Cliente — Padrão Diamond Group, sem ícones */}
+              {/* Botão de texto: abre a identificação em branco na página Dados da
+                  Empresa (sem ficha/modal — o registro nasce ao salvar lá). */}
               <button
                 type="button"
-                onClick={() => setModalNovoClienteAberto(true)}
+                onClick={() => navigate('/dados-empresa?aba=identificacao&modo=nova-empresa')}
                 className="self-start sm:self-auto text-xs font-bold text-[#D4AF37] hover:text-[#E5C158] hover:underline bg-white/5 hover:bg-white/10 border border-[#D4AF37]/40 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
               >
                 Cadastrar Novo Cliente
@@ -1811,15 +1812,9 @@ export default function Modulo1Configuracoes({
         />
       )}
 
-      {/* Modal de Cadastro de Novo Cliente */}
-      <ModalCliente
-        open={modalNovoClienteAberto}
-        onOpenChange={setModalNovoClienteAberto}
-        onSalvoComSucesso={async (novo) => {
-          await recarregarClientes()
-          selecionarClienteAtivo(novo.id)
-        }}
-      />
+      {/* BOTÃO "CADASTRAR NOVO CLIENTE": leva à identificação em branco em
+          /dados-empresa?modo=nova-empresa (sem ficha/modal). O registro da
+          empresa nasce ao salvar a identificação (handleSubmit). */}
 
       {/* MODAL IMPORTAR FATURAMENTO EXTERNO (CSV / XLSX / CONECTORES) */}
       <ModalImportarFaturamento
