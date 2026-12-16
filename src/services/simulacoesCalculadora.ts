@@ -160,6 +160,26 @@ export async function salvarSimulacao(dados: {
 
   if (effectiveUserId) {
     try {
+      // Campos number da coleção (0013): PocketBase rejeita string/NaN com
+      // 400 "Failed to create record". faturamentoMensal pode chegar como string
+      // de perfil importado (DadosEmpresa) — sanitiza ANTES do create; NaN vira 0
+      // (campo opcional) em vez de rejeitar o registro inteiro.
+      const paraNumero = (v: unknown): number => {
+        if (typeof v === 'number' && Number.isFinite(v)) return v
+        if (typeof v === 'string' && v.trim() !== '') {
+          const n = Number(v.replace(/\./g, '').replace(',', '.'))
+          if (Number.isFinite(n)) return n
+        }
+        return 0
+      }
+      const numOuZero = (...valores: unknown[]): number => {
+        for (const v of valores) {
+          if (typeof v === 'number' && Number.isFinite(v)) return v
+          if (v !== undefined && v !== null && v !== '') return paraNumero(v)
+        }
+        return 0
+      }
+
       const payload: Record<string, any> = {
         user_id: effectiveUserId,
         cliente_id: dados.clienteId || '',
@@ -168,10 +188,10 @@ export async function salvarSimulacao(dados: {
         cnpj: dados.cnpj || dados.parametros.cnpj || '',
         parametros_json: dados.parametros,
         resultados_json: dados.resultados,
-        regime_recomendado: dados.resultados.resultadoDashboard.regimeRecomendado,
-        economia_anual: dados.resultados.resultadoDashboard.economiaAnualProjetada,
-        aliquota_efetiva: dados.resultados.resultadoDashboard.aliquotaEfetivaNova,
-        faturamento_mensal: dados.parametros.faturamentoMensal,
+        regime_recomendado: String(dados.resultados.resultadoDashboard.regimeRecomendado || ''),
+        economia_anual: numOuZero(dados.resultados.resultadoDashboard.economiaAnualProjetada),
+        aliquota_efetiva: numOuZero(dados.resultados.resultadoDashboard.aliquotaEfetivaNova),
+        faturamento_mensal: numOuZero(dados.parametros.faturamentoMensal),
         ano_base: 2026,
       }
 

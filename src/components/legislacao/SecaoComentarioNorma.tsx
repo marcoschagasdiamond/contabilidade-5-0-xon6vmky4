@@ -171,6 +171,22 @@ export default function SecaoComentarioNorma({ norma, chaveNorma }: Props) {
         setFicha(criada)
       }
       setEditando(false)
+
+      // Versão automática no histórico (coleção versoes_analise, migração 0114):
+      // todo salvamento de comentário registra um snapshot da análise. Uma falha
+      // aqui NÃO derruba o salvamento do comentário — apenas avisa no console.
+      try {
+        const { salvarNovaVersao } = await import('@/services/versoesAnalise')
+        await salvarNovaVersao(
+          chaveNorma,
+          conteudo,
+          user.id,
+          (user as any).name || (user as any).email || 'Usuário',
+        )
+      } catch (verr) {
+        console.warn('[VersoesAnalise] Falha ao registrar versão automática:', verr)
+      }
+
       setRefreshVersoes((n) => n + 1)
       toast({ title: 'Análise salva', description: 'Comentário e comparativo registrados.' })
     } catch (err: any) {
