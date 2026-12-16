@@ -67,6 +67,16 @@ export function variantesCnpj(cnpj: string): string[] {
 }
 
 /**
+ * Campo de CNPJ de cada coleção conhecida. A coleção `clientes` grava o
+ * documento em `cnpj_cpf` (só dígitos) — filtrar por `cnpj` nela devolve 400
+ * (bug v0.0.552). Coleções novas passam o campo explicitamente.
+ */
+function campoCnpjDaColecao(colecao: string): string {
+  if (colecao === 'clientes') return 'cnpj_cpf'
+  return 'cnpj'
+}
+
+/**
  * Busca registros de uma coleção por CNPJ, cobrindo os dois formatos de
  * gravação (só dígitos e 00.000.000/0000-00). Nunca lança — devolve [].
  */
@@ -74,16 +84,23 @@ export async function buscarRegistrosPorCnpj<T = any>(
   colecao: string,
   cnpj: string,
   sort = '-created',
+  campo?: string,
 ): Promise<T[]> {
   const variantes = variantesCnpj(cnpj)
   if (variantes.length === 0) return []
-  const filtro = variantes.map((v) => `cnpj = "${v}"`).join(' || ')
+  const campoCnpj = campo || campoCnpjDaColecao(colecao)
+  const filtro = variantes.map((v) => `${campoCnpj} = "${v}"`).join(' || ')
   try {
     return await pb.collection(colecao).getFullList<T>({ filter: filtro, sort })
   } catch (err) {
     console.warn(`[cnpjLookup] Erro ao buscar ${colecao} por CNPJ:`, err)
     return []
   }
+}
+
+/** Clientes (coleção `clientes`) por CNPJ/CPF — cobre as duas formatações. */
+export function buscarClientesPorCnpj(cnpj: string) {
+  return buscarRegistrosPorCnpj('clientes', cnpj, '-created', 'cnpj_cpf')
 }
 
 /** Simulações da Calculadora IBS/CBS de um CNPJ (cliente_id vazio incluído). */
