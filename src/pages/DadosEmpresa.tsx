@@ -56,7 +56,7 @@ import { BlocoAvisosRegime } from '@/components/dadosEmpresa/BlocoAvisosRegime'
 import { CardEnquadramentoRegime } from '@/components/dadosEmpresa/CardEnquadramentoRegime'
 import { obterEnquadramentoRegime } from '@/lib/enquadramentoRegimeDados'
 import { ModalRelatorioFornecedores } from '@/components/ModalRelatorioFornecedores'
-import { AbaNotasFiscais } from '@/components/AbaNotasFiscais'
+import { AbaDocumentosFiscais } from '@/components/dadosEmpresa/AbaDocumentosFiscais'
 import {
   montarRelatorioFornecedores,
   marcarRiscoVedacaoSimples,
@@ -308,11 +308,12 @@ export default function DadosEmpresa() {
     ],
   )
 
-  // Abas do formulário: Identificação | Fiscal | Notas Fiscais | Vedações | Parâmetros
+  // Abas do formulário: Identificação | Documentos Fiscais | Vedações | Parâmetros
+  // (Fiscal + Notas Fiscais unificadas na aba única "Documentos Fiscais", com
+  // sub-abas internas SPED EFD / XML NFe / CSV)
   const ABAS_FORMULARIO = [
     { id: 'identificacao', rotulo: 'Identificação' },
-    { id: 'fiscal', rotulo: 'Fiscal' },
-    { id: 'notas', rotulo: 'Notas Fiscais' },
+    { id: 'documentos', rotulo: 'Documentos Fiscais' },
     { id: 'vedacoes', rotulo: 'Vedações' },
     { id: 'parametros', rotulo: 'Parâmetros' },
   ] as const
@@ -2024,22 +2025,15 @@ export default function DadosEmpresa() {
           </div>
 
           {/* ========================================================================= */}
-          {/* ABA FISCAL: IMPORTAÇÃO DE DOCUMENTOS FISCAIS (EFD SPED)                  */}
+          {/* ABA DOCUMENTOS FISCAIS: unifica Fiscal + Notas Fiscais, com sub-abas    */}
+          {/* internas SPED EFD / XML NFe / CSV e aviso de meses importados no topo   */}
           {/* ========================================================================= */}
-          {abaAtiva === 'fiscal' && (
-            <SecaoImportacaoDocumentosFiscais
+          {abaAtiva === 'documentos' && (
+            <AbaDocumentosFiscais
               perfilAtual={formData}
               onConfirmarImportacao={handleConfirmarImportacaoDocumento as any}
               disabled={isSalvando}
               historicoFaturamento={historicoVinculos}
-            />
-          )}
-
-          {/* ========================================================================= */}
-          {/* ABA NOTAS FISCAIS: IMPORTAÇÃO CSV / XML NFe — FONTE REAL DE COMPRAS     */}
-          {/* ========================================================================= */}
-          {abaAtiva === 'notas' && (
-            <AbaNotasFiscais
               nomeEmpresa={
                 formData.nomeEmpresa ||
                 formData.dadosCnpjConsulta?.razaoSocial ||
