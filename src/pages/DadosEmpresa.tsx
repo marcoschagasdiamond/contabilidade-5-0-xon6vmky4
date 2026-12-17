@@ -308,11 +308,12 @@ export default function DadosEmpresa() {
     ],
   )
 
-  // Abas do formulário: Identificação | Documentos Fiscais | Vedações | Parâmetros
+  // Abas do formulário: Identificação | Composição NCM/NBS | Documentos Fiscais | Vedações | Parâmetros
   // (Fiscal + Notas Fiscais unificadas na aba única "Documentos Fiscais", com
   // sub-abas internas SPED EFD / XML NFe / CSV)
   const ABAS_FORMULARIO = [
     { id: 'identificacao', rotulo: 'Identificação' },
+    { id: 'composicao', rotulo: 'Composição NCM/NBS' },
     { id: 'documentos', rotulo: 'Documentos Fiscais' },
     { id: 'vedacoes', rotulo: 'Vedações' },
     { id: 'parametros', rotulo: 'Parâmetros' },
@@ -2044,6 +2045,25 @@ export default function DadosEmpresa() {
           )}
 
           {/* ========================================================================= */}
+          {/* ABA COMPOSIÇÃO NCM/NBS: fonte mestra da composição de faturamento.      */}
+          {/* Migrada da aba Identificação para aba própria; o botão salvar do        */}
+          {/* componente grava o perfil e notifica Calculadora/Recuperador/           */}
+          {/* Diagnóstico via fonte mestra.                                           */}
+          {/* ========================================================================= */}
+          {abaAtiva === 'composicao' && (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-500 px-1">
+                Composição do faturamento por NCM/NBS (fonte mestra). Ao salvar, os itens propagam
+                para a Calculadora IBS/CBS, Recuperador de Créditos e Diagnóstico 360°.
+              </p>
+              <SecaoComposicaoNcmNbs
+                value={formData.composicaoNcmNbs ?? []}
+                aoAlterar={(lista) => setFormData((f) => ({ ...f, composicaoNcmNbs: lista }))}
+              />
+            </div>
+          )}
+
+          {/* ========================================================================= */}
           {/* ABA IDENTIFICAÇÃO: BLOCO 1 — DADOS OPERACIONAIS DA EMPRESA               */}
           {/* ========================================================================= */}
           {abaAtiva === 'identificacao' && (
@@ -2931,12 +2951,6 @@ export default function DadosEmpresa() {
                   porcentagemComprasSimplesNacional={formData.porcentagemComprasSimplesNacional}
                   vedacoesSimplesArt17={formData.vedacoesSimplesArt17}
                   vedacaoSimplesArt17Outra={formData.vedacaoSimplesArt17Outra}
-                />
-
-                {/* COMPOSIÇÃO DE FATURAMENTO POR NCM/NBS (FONTE MESTRA) */}
-                <SecaoComposicaoNcmNbs
-                  value={formData.composicaoNcmNbs ?? []}
-                  aoAlterar={(lista) => setFormData((f) => ({ ...f, composicaoNcmNbs: lista }))}
                 />
 
                 {/* SUB-BLOCO F: PARÂMETROS FISCAIS & INSUMOS (FASE 1 - FONTE MESTRA) */}
