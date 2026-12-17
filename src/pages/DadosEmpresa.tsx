@@ -680,18 +680,26 @@ export default function DadosEmpresa() {
     setSegmentoPendenteCnaePrincipal(null)
   }
 
-  // Auto-save com debounce de 600ms no rascunho POR EMPRESA (chave com o id)
+  // Auto-save com debounce de 600ms no rascunho POR EMPRESA (chave com o id).
+  // Fonte do bug das vedações (v0.0.564): o perfil EM BRANCO do modo nova
+  // empresa era auto-salvo na chave POR EMPRESA ainda apontando para a
+  // empresa ANTERIOR — o rascunho da anterior era sobrescrito com as vedações
+  // dela e, quando a nova empresa era salva, o sync effect re-aplicava esse
+  // rascunho (vedações incluídas) por cima do perfil recém-criado.
   useEffect(() => {
     if (typeof window === 'undefined') return
+    if (modoNovaEmpresaIdentificacao) return
+    const chaveDestino = chaveRascunhoAtual
+    if (!chaveDestino || chaveDestino === CHAVE_RASCUNHO_LEGADO) return
     const timer = setTimeout(() => {
       try {
-        localStorage.setItem(chaveRascunhoAtual, JSON.stringify(formData))
+        localStorage.setItem(chaveDestino, JSON.stringify(formData))
       } catch (err) {
         console.warn('Erro ao salvar rascunho no localStorage:', err)
       }
     }, 600)
     return () => clearTimeout(timer)
-  }, [formData, chaveRascunhoAtual])
+  }, [formData, chaveRascunhoAtual, modoNovaEmpresaIdentificacao])
 
   // Handlers monetários
   const handleFaturamentoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1118,6 +1126,16 @@ export default function DadosEmpresa() {
           const perfilNovo = recordToPerfil(rec)
           setFormData(perfilNovo)
           hasEditedRef.current = false
+
+          // RASCUNHO POR EMPRESA: grava o perfil recém-criado na própria chave
+          // da nova empresa — sem isso, o sync effect do novo cliente ativo
+          // lê um rascunho antigo (da empresa anterior) e re-aplica as vedações
+          // dela sobre o perfil em branco (bug das vedações).
+          try {
+            localStorage.setItem(chaveRascunhoEmpresa(rec.id), JSON.stringify(perfilNovo))
+          } catch {
+            /* ignore */
+          }
 
           // FONTE MESTRA: o evento 'storage' do navegador NÃO dispara na mesma
           // aba — Calculadora, Recuperador e Diagnóstico já montados só releriam
