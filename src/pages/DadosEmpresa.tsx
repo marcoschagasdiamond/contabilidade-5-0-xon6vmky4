@@ -68,6 +68,7 @@ import { listarFornecedores, type FornecedorDiagnostico } from '@/services/forne
 import { salvarClienteEmpresaNoBanco, recordToPerfil } from '@/services/clientesEmpresas'
 import { notificarFonteMestraAtualizada } from '@/lib/fonteMestra'
 import { salvarDadosEmpresa as salvarNoStorageDadosEmpresa } from '@/types/dadosEmpresa'
+import { SecaoComposicaoNcmNbs } from '@/components/dadosEmpresa/SecaoComposicaoNcmNbs'
 import type { Cliente } from '@/types/cliente'
 import type { AnoBaseSimulacao } from '@/lib/reformaTributaria'
 import { BlocoVedacoesSimples } from '@/components/dadosEmpresa/BlocoVedacoesSimples'
@@ -2883,6 +2884,12 @@ export default function DadosEmpresa() {
                   porcentagemComprasSimplesNacional={formData.porcentagemComprasSimplesNacional}
                   vedacoesSimplesArt17={formData.vedacoesSimplesArt17}
                   vedacaoSimplesArt17Outra={formData.vedacaoSimplesArt17Outra}
+                />
+
+                {/* COMPOSIÇÃO DE FATURAMENTO POR NCM/NBS (FONTE MESTRA) */}
+                <SecaoComposicaoNcmNbs
+                  value={formData.composicaoNcmNbs ?? []}
+                  aoAlterar={(lista) => setFormData((f) => ({ ...f, composicaoNcmNbs: lista }))}
                 />
 
                 {/* SUB-BLOCO F: PARÂMETROS FISCAIS & INSUMOS (FASE 1 - FONTE MESTRA) */}
