@@ -174,15 +174,46 @@ export function buscarSugestaoTesesPorNcm(
     return sugerirTesesPorItemNcm(itemCurado)
   }
 
-  // 2. Fonte complementar: NCMs consolidados do lote de NF-e importado
+  // 2. Fonte complementar: composição de faturamento por NCM/NBS (dados-empresa, v0.0.561)
+  const composicao = carregarDadosEmpresa().composicaoNcmNbs || []
+  // 3. Fonte complementar: NCMs consolidados do lote de NF-e importado
   const listaImportada: ItemNcmImportadoReferencia[] =
     itensNcmImportados && itensNcmImportados.length > 0
       ? itensNcmImportados
       : carregarDadosEmpresa().documentoFiscalImportado?.itensNcmImportados || []
 
+  const codigoLimpo = codigoNcm.replace(/\D/g, '')
+
+  // 2a. Composição manual de faturamento (fonte mestra /dados-empresa): sugere teses
+  // pelo tratamento do item — apenas indicação visual, nunca altera seleção.
+  const itemComposicao = composicao.find(
+    (it) => (it.codigo || '').replace(/\D/g, '') === codigoLimpo,
+  )
+  if (itemComposicao) {
+    const itemCuradoComposicao: ItemNcmCurado = {
+      codigo: itemComposicao.codigo,
+      codigoLimpo,
+      descricao: itemComposicao.descricao || 'Item da composição de faturamento',
+      categoria: 'regime_geral_insumos',
+      categoriaRotulo: 'Composição de faturamento (Dados da Empresa)',
+      anexoReferencia: 'Composição NCM/NBS da empresa',
+      classificacaoSugerida: 'integral',
+      aliquotaEfetivaTexto: 'Alíquota Padrão (Crédito Integral Estimado)',
+      observacaoTributaria:
+        'Item informado na composição de faturamento por NCM/NBS da empresa (Dados da Empresa).',
+    }
+    const tesesComposicao = ['tese_pis_icms_base', 'tese_pis_insumos_presumido']
+    return {
+      itemCurado: itemCuradoComposicao,
+      tesesSugeridasIds: tesesComposicao,
+      categoriaRotulo: 'Composição de faturamento (Dados da Empresa)',
+      motivoSugestao: `Item informado na composição de faturamento por NCM/NBS da empresa (${itemComposicao.descricao}). Sugere apuração de créditos sobre a receita segregada.`,
+      tipoAlvo: 'regime_geral',
+    }
+  }
+
   if (listaImportada.length === 0) return null
 
-  const codigoLimpo = codigoNcm.replace(/\D/g, '')
   const achado = listaImportada.find((it) => it.ncm.replace(/\D/g, '') === codigoLimpo)
 
   if (!achado) return null

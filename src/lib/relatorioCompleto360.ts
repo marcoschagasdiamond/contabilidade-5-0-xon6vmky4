@@ -12,6 +12,12 @@
 // ============================================================
 
 import type { ConclusaoRiscoFornecedores } from './conclusaoRiscoFornecedores'
+import {
+  calcularResumoComposicaoNcm,
+  classificarNcmParaCalculadora,
+  OPCOES_TRATAMENTO_NCM,
+} from './ncmCalculadora'
+import type { ItemComposicaoNcmNbs } from '@/types/dadosEmpresa'
 
 export type StatusSecao = 'ok' | 'pendente'
 
@@ -188,6 +194,56 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
   const folha12Perfil =
     num(p.folha12) ??
     (num(p.folhaPagamentoMensal) !== null ? num(p.folhaPagamentoMensal)! * 12 : null)
+
+  // Composição de faturamento por NCM/NBS (fonte mestra): lista vazia => o
+  // relatório fica EXATAMENTE como antes (nenhuma linha nova é adicionada).
+  const itensComposicao: ItemComposicaoNcmNbs[] = Array.isArray(p.composicaoNcmNbs)
+    ? p.composicaoNcmNbs.filter(
+        (i: any) => i && (texto(i.codigo) !== null || texto(i.descricao) !== null),
+      )
+    : []
+  const anoComposicao = (num(p.anoBaseTransicao) ?? 2026) as any
+  const resumoComposicao =
+    itensComposicao.length > 0
+      ? calcularResumoComposicaoNcm(
+          itensComposicao.map((it) => {
+            const classif = it.tratamentoManual
+              ? null
+              : classificarNcmParaCalculadora(it.codigo || '')
+            return {
+              id: it.id,
+              descricao: it.descricao,
+              ncm: it.codigo,
+              valor: it.valorMensal,
+              tratamentoTributario:
+                it.tratamentoManual || classif?.tratamento || ('geral' as const),
+              reducaoPercentual: classif?.reducaoPercentual ?? 0,
+              origem: 'manual' as const,
+            }
+          }),
+          anoComposicao,
+        )
+      : null
+  const rotuloTratamento = (id: string) =>
+    OPCOES_TRATAMENTO_NCM.find((o) => o.id === id)?.rotulo ?? id
+  const itensComposicaoRelatorio: string[] = resumoComposicao
+    ? [
+        `Faturamento na composição: ${moeda(resumoComposicao.totalFaturamento) ?? '—'} (${
+          resumoComposicao.quantidadeItens
+        } item(ns), ano-base ${anoComposicao})`,
+        `Alíquota efetiva ponderada (IBS/CBS): ${resumoComposicao.aliquotaMediaPonderada.toLocaleString(
+          'pt-BR',
+          { maximumFractionDigits: 2 },
+        )}%`,
+        ...Object.entries(resumoComposicao.distribuicaoPorTratamento)
+          .filter(([, d]) => d.quantidade > 0)
+          .map(
+            ([k, d]) =>
+              `${rotuloTratamento(k)}: ${pct(d.percentual) ?? '0%'} do faturamento (${d.quantidade} item(ns), ${moeda(d.valor) ?? '—'})`,
+          ),
+      ]
+    : []
+
   const pLinhas: LinhaSecao[] = [
     {
       rotulo: 'Razão social / Nome',
@@ -202,6 +258,15 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
     { rotulo: 'RBT12', valor: moeda(rbt12Perfil ?? enf?.rbt12) },
     { rotulo: 'Folha 12m', valor: moeda(folha12Perfil ?? enf?.folha12) },
   ].filter((l) => l.valor !== null && l.valor !== undefined)
+  if (itensComposicaoRelatorio.length > 0) {
+    pLinhas.push({
+      rotulo: 'Composição NCM/NBS',
+      valor: `${itensComposicao.length} item(ns) — alíquota efetiva ponderada ${resumoComposicao!.aliquotaMediaPonderada.toLocaleString(
+        'pt-BR',
+        { maximumFractionDigits: 2 },
+      )}%`,
+    })
+  }
   secoes.push({
     id: 'perfil',
     numero: '01',
@@ -211,6 +276,7 @@ export function montarRelatorioCompleto360(e: EntradaRelatorioCompleto): Relator
     rotaCompletar: '/dados-empresa',
     rotuloCompletar: 'Completar Dados da Empresa',
     linhas: pLinhas,
+    itens: itensComposicaoRelatorio.length > 0 ? itensComposicaoRelatorio : undefined,
   })
   if (pLinhas.length === 0) pendencias.push('Perfil da empresa')
 

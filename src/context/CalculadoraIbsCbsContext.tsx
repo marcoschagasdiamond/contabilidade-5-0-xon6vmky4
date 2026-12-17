@@ -65,6 +65,7 @@ import {
   STORAGE_EVENT,
 } from '@/types/dadosEmpresa'
 import { FONTE_MESTRA_EVENTO } from '@/lib/fonteMestra'
+import { classificarNcmParaCalculadora } from '@/lib/ncmCalculadora'
 import { useAuth } from '@/context/AuthContext'
 import type {
   ParametrosSimulacaoCalculadora,
@@ -1069,6 +1070,7 @@ export function CalculadoraProvider({ children }: { children: React.ReactNode })
 
     // 7. Flags de edição manual restauradas aos padrões
     setEditadoLocalmente({
+      composicaoItens: false,
       modulo2AnoOperacao: false,
       modulo2RegimeOperacao: false,
       modulo2ValorOperacao: false,
@@ -1301,6 +1303,9 @@ export function CalculadoraProvider({ children }: { children: React.ReactNode })
   const rascunhoM4 = rascunhoInicial?.modulo4
   const rascunhoM5 = rascunhoInicial?.modulo5
   const [editadoLocalmente, setEditadoLocalmente] = useState({
+    // v0.0.561: composição NCM/NBS da fonte mestra só propaga enquanto o usuário
+    // não editar manualmente a lista de itens na própria Calculadora.
+    composicaoItens: false,
     modulo2AnoOperacao: rascunhoM2?.editado?.anoOperacao ?? false,
     modulo2RegimeOperacao: rascunhoM2?.editado?.regimeOperacao ?? false,
     modulo2ValorOperacao: rascunhoM2?.editado?.valorOperacao ?? false,
@@ -1762,6 +1767,7 @@ export function CalculadoraProvider({ children }: { children: React.ReactNode })
         ...item,
         id: `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       }
+      setEditadoLocalmente((prev) => ({ ...prev, composicaoItens: true }))
       setItensComposicao((prev) => [...prev, novo])
     },
     [],
@@ -1769,16 +1775,19 @@ export function CalculadoraProvider({ children }: { children: React.ReactNode })
 
   const atualizarItemComposicao = useCallback(
     (id: string, updates: Partial<import('@/lib/ncmCalculadora').ItemComposicaoCalculadora>) => {
+      setEditadoLocalmente((prev) => ({ ...prev, composicaoItens: true }))
       setItensComposicao((prev) => prev.map((it) => (it.id === id ? { ...it, ...updates } : it)))
     },
     [],
   )
 
   const removerItemComposicao = useCallback((id: string) => {
+    setEditadoLocalmente((prev) => ({ ...prev, composicaoItens: true }))
     setItensComposicao((prev) => prev.filter((it) => it.id !== id))
   }, [])
 
   const limparItensComposicao = useCallback(() => {
+    setEditadoLocalmente((prev) => ({ ...prev, composicaoItens: true }))
     setItensComposicao([])
   }, [])
 
@@ -1885,6 +1894,34 @@ export function CalculadoraProvider({ children }: { children: React.ReactNode })
       // Se não houver edições manuais locais nos módulos, propaga os novos valores mestres automaticamente
       const p = carregarDadosEmpresa()
       if (existeDadosEmpresaSalvos()) {
+        // Composição de faturamento por NCM/NBS (fonte mestra, v0.0.561): propaga
+        // para a composição da Calculadora quando o usuário não editou a lista local.
+        if (!editadoLocalmente.composicaoItens && Array.isArray(p.composicaoNcmNbs)) {
+          setItensComposicao(
+            p.composicaoNcmNbs.map((it) => {
+              const classif = it.tratamentoManual
+                ? null
+                : classificarNcmParaCalculadora(it.codigo || '')
+              return {
+                id: it.id,
+                descricao: it.descricao,
+                ncm: it.codigo,
+                valor: it.valorMensal,
+                tratamentoTributario:
+                  it.tratamentoManual || classif?.tratamento || ('geral' as const),
+                reducaoPercentual:
+                  it.tratamentoManual === 'cesta_basica_zero'
+                    ? 100
+                    : it.tratamentoManual === 'reducao_60' || it.tratamentoManual === 'insumo_agro'
+                      ? 60
+                      : it.tratamentoManual === 'reducao_30'
+                        ? 30
+                        : (classif?.reducaoPercentual ?? 0),
+                origem: 'manual' as const,
+              }
+            }),
+          )
+        }
         // Módulo 2: se não editado manualmente, sincroniza faturamento
         setEditadoLocalmente((prev) => {
           if (!prev.modulo2ValorOperacao && p.faturamentoMensal) {
@@ -1914,7 +1951,7 @@ export function CalculadoraProvider({ children }: { children: React.ReactNode })
       window.removeEventListener(STORAGE_EVENT, handleSync)
       window.removeEventListener(FONTE_MESTRA_EVENTO, handleFonteMestra)
     }
-  }, [isAuthenticated])
+  }, [isAuthenticated, editadoLocalmente.composicaoItens])
 
   // Função para obter o snapshot dos parâmetros de entrada atuais
   const obterSnapshotParametros = useCallback((): ParametrosSimulacaoCalculadora => {
