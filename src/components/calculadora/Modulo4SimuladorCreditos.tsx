@@ -182,7 +182,7 @@ export default function Modulo4SimuladorCreditos({
             <p className="text-slate-300 text-sm sm:text-base max-w-2xl">
               Avalie como a substituição das vedações do sistema antigo pelo crédito financeiro
               amplo do IVA Dual ({formatarPorcentagem(aliqRefCreditos)} • {rotuloAnoEfetivo}) gera
-              {isAliquotaZero ? ' impacto na cadeia de insumos' : ' economia direta'} em 18
+              {isAliquotaZero ? ' impacto na cadeia de insumos' : ' economia direta'} em 21
               categorias essenciais de custos operacionais, CAPEX e suprimentos.
             </p>
           </div>
@@ -226,7 +226,7 @@ export default function Modulo4SimuladorCreditos({
                 <strong>Alíquota Zero (arts. 8º, 129 e 146 da LC 214/2025)</strong>. Sob esta
                 disciplina legal, a saída é desonerada com alíquota zero sem direito a apropriação
                 de créditos sobre as despesas e aquisições da cadeia (o crédito &ldquo;morre&rdquo;
-                na operação). Consequentemente, os créditos novos de todas as 18 categorias foram{' '}
+                na operação). Consequentemente, os créditos novos de todas as 21 categorias foram{' '}
                 <strong>zerados</strong>, e a coluna &ldquo;Ganho Adicional&rdquo; reflete o valor
                 real (crédito novo = 0, gerando variação negativa equivalente à perda dos créditos
                 antigos que eram usufruídos no sistema anterior).
@@ -478,12 +478,12 @@ export default function Modulo4SimuladorCreditos({
         </div>
       )}
 
-      {/* Tabela Interativa de 18 Categorias Conforme Especificação */}
+      {/* Tabela Interativa de 21 Categorias Conforme Especificação */}
       <Card className="border-slate-200 shadow-lg overflow-hidden">
         <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="font-heading font-bold text-lg text-[#07132B]">
-              Tabela das 18 Categorias de Despesas Corporativas e Insumos
+              Tabela das 21 Categorias de Despesas Corporativas e Insumos
             </h3>
             <p className="text-xs text-slate-500">
               Edite o valor mensal de cada despesa da sua empresa para recalcular os créditos em
@@ -520,7 +520,7 @@ export default function Modulo4SimuladorCreditos({
               de <strong>{infoRegime.titulo}</strong> ({infoRegime.baseLegal}) selecionado no Módulo
               2 aplica alíquota zero nas saídas sem manutenção do direito ao creditamento sobre as
               despesas operacionais da cadeia (o crédito &ldquo;morre&rdquo; na cadeia), conforme os
-              arts. 8º, 129 e 146 da LC 214/2025. Todas as 18 categorias abaixo têm crédito novo
+              arts. 8º, 129 e 146 da LC 214/2025. Todas as 21 categorias abaixo têm crédito novo
               zerado (0,00%).
             </div>
             <div className="text-[11px] text-amber-800 shrink-0 font-medium">
@@ -673,7 +673,7 @@ export default function Modulo4SimuladorCreditos({
               Operações com alíquota zero (Cesta Básica Nacional, hortícolas/frutas/ovos,
               medicamentos essenciais e dispositivos PcD) não geram direito a crédito sobre as
               aquisições da cadeia (o crédito &ldquo;morre&rdquo; na operação), zerando os créditos
-              das 18 categorias. Para regimes com redução de 60% (arts. 128–134) ou 30% (art. 132),
+              das 21 categorias. Para regimes com redução de 60% (arts. 128–134) ou 30% (art. 132),
               a manutenção dos créditos de entrada permanece integral.
             </li>
             <li>

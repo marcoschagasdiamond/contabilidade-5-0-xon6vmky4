@@ -1504,6 +1504,8 @@ export const CATEGORIAS_CREDITO_PADRAO: CategoriaDespesaCredito[] = [
     aliquotaAntiga: 0,
     descricaoAntigo:
       'Operação financeira sujeita a IOF: vedação legal absoluta de aproveitamento de créditos no regime anterior',
+    notaEspecial:
+      'Prêmios vinculados à atividade geram crédito no novo sistema; seguros de vida pessoais de sócios vedados (art. 50).',
   },
   {
     id: 'viagens_hospedagem',
@@ -1546,5 +1548,32 @@ export const CATEGORIAS_CREDITO_PADRAO: CategoriaDespesaCredito[] = [
     valorMensal: 0,
     aliquotaAntiga: 0,
     descricaoAntigo: 'Uso e consumo: Vedado crédito no sistema antigo (ICMS e PIS/COFINS)',
+  },
+  {
+    id: 'alimentacao_funcionarios',
+    nome: 'Alimentação de funcionários (refeitório/PAT)',
+    valorMensal: 0,
+    aliquotaAntiga: 0,
+    descricaoAntigo: 'Sem crédito no sistema antigo (ISS e vedação de PIS/COFINS para uso/consumo)',
+    notaEspecial:
+      'Itens da Cesta Básica Nacional são alíquota zero sem manutenção de crédito (arts. 8º, 129 e 146 da LC 214/2025), portanto não geram crédito; refeições fora da cesta geram; alimentação de sócios/administradores vedada (art. 50, §1º).',
+  },
+  {
+    id: 'saude_seguranca_trabalho',
+    nome: 'Saúde e segurança do trabalho (EPI/exames/planos coletivos)',
+    valorMensal: 0,
+    aliquotaAntiga: 0,
+    descricaoAntigo: 'Sem crédito no sistema antigo (ISS e vedação de PIS/COFINS para uso/consumo)',
+    notaEspecial:
+      'Medicamentos essenciais são alíquota zero sem crédito (art. 146); EPIs, exames ocupacionais e planos de saúde coletivos geram crédito no novo sistema.',
+  },
+  {
+    id: 'treinamento_funcionarios',
+    nome: 'Treinamento e desenvolvimento de funcionários',
+    valorMensal: 0,
+    aliquotaAntiga: 0,
+    descricaoAntigo:
+      'Sem crédito no sistema antigo: serviços de treinamento tributados por ISS não geram crédito',
+    notaEspecial: 'Crédito novo cheio (antes ISS sem crédito).',
   },
 ]
