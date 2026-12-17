@@ -53,6 +53,8 @@ import { CampoBuscaCnae } from '@/components/dadosEmpresa/CampoBuscaCnae'
 import { SecaoCnaesSecundarios } from '@/components/dadosEmpresa/SecaoCnaesSecundarios'
 import { PainelTributosAtividade } from '@/components/dadosEmpresa/PainelTributosAtividade'
 import { BlocoAvisosRegime } from '@/components/dadosEmpresa/BlocoAvisosRegime'
+import { CardEnquadramentoRegime } from '@/components/dadosEmpresa/CardEnquadramentoRegime'
+import { obterEnquadramentoRegime } from '@/lib/enquadramentoRegimeDados'
 import { ModalRelatorioFornecedores } from '@/components/ModalRelatorioFornecedores'
 import { AbaNotasFiscais } from '@/components/AbaNotasFiscais'
 import {
@@ -279,6 +281,32 @@ export default function DadosEmpresa() {
       regimeAtual: formData.regimeAtual,
     })
   }, [fornecedoresRelatorio, formData])
+
+  // Card dinâmico de enquadramento do regime (aba Identificação) — reage ao regime,
+  // segmento, faturamento, folha e vedações marcadas. Apenas orientativo.
+  const enquadramentoRegime = useMemo(
+    () =>
+      obterEnquadramentoRegime({
+        regimeAtual: formData.regimeAtual,
+        segmento: formData.segmento,
+        faturamentoMensal: formData.faturamentoMensal ?? 0,
+        folhaPagamentoMensal: formData.folhaPagamentoMensal ?? 0,
+        vedacoes: {
+          simples: formData.vedacoesSimplesArt17 || [],
+          presumido: formData.vedacoesPresumido || [],
+          mei: formData.vedacoesMei || [],
+        },
+      }),
+    [
+      formData.regimeAtual,
+      formData.segmento,
+      formData.faturamentoMensal,
+      formData.folhaPagamentoMensal,
+      formData.vedacoesSimplesArt17,
+      formData.vedacoesPresumido,
+      formData.vedacoesMei,
+    ],
+  )
 
   // Abas do formulário: Identificação | Fiscal | Notas Fiscais | Vedações | Parâmetros
   const ABAS_FORMULARIO = [
@@ -2721,6 +2749,12 @@ export default function DadosEmpresa() {
                         Serve para compararmos o regime atual com a oportunidade identificada.
                       </p>
                     </div>
+
+                    {enquadramentoRegime && (
+                      <div className="sm:col-span-2">
+                        <CardEnquadramentoRegime enquadramento={enquadramentoRegime} />
+                      </div>
+                    )}
 
                     {/* Quantidade de funcionários */}
                     <div>
