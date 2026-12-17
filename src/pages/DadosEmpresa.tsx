@@ -2031,6 +2031,7 @@ export default function DadosEmpresa() {
               perfilAtual={formData}
               onConfirmarImportacao={handleConfirmarImportacaoDocumento as any}
               disabled={isSalvando}
+              historicoFaturamento={historicoVinculos}
             />
           )}
 

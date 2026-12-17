@@ -8,10 +8,13 @@ import {
   Sparkles,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Clock,
   RotateCcw,
   Info,
 } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import type { RegistroHistoricoVinculo } from '@/lib/historicoVinculos'
 import { DadosEmpresaPerfil, OrigemCampoImportado } from '@/types/dadosEmpresa'
 import { parseSpedConteudo, ResultadoParsingSped } from '@/lib/parseSpedFiscal'
 import { BadgeProvenienciaCampo } from '@/components/diagnosticos/BadgeProvenienciaCampo'
@@ -28,6 +31,28 @@ import {
 import { extrairXmlsDeZip } from '@/lib/zipReader'
 import { ModalResumoImportacaoSped } from './ModalResumoImportacaoSped'
 
+/** Texto do tooltip ℹ️ de fidelidade da importação (exigido pelo produto, literal). */
+const TEXTO_TOOLTIP_PRECISAO =
+  'Quanto mais meses importados, mais precisa fica a análise. O sistema calcula a média do período importado: 12 meses = precisão real; 1 mês = usado como base única.'
+
+/**
+ * Extrai o último valor monetário ("R$ 1.234,56" / "R$ 1.234.567,89") de uma
+ * string de detalhe do histórico. Usado para derivar o valor mensal de cada
+ * importação de faturamento registrada em historico_vinculos.
+ */
+export function extrairUltimoValorMonetario(texto: string): number | null {
+  if (!texto) return null
+  const padroes = /R\$\s*([\d.]+(?:,\d{2})?)|([\d.]+,\d{2})/g
+  let match: RegExpExecArray | null
+  let ultimo: string | null = null
+  while ((match = padroes.exec(texto)) !== null) {
+    ultimo = match[1] || match[2]
+  }
+  if (!ultimo) return null
+  const numero = Number(ultimo.replace(/\./g, '').replace(',', '.'))
+  return Number.isFinite(numero) ? numero : null
+}
+
 interface SecaoImportacaoDocumentosFiscaisProps {
   perfilAtual: DadosEmpresaPerfil
   onConfirmarImportacao: (
@@ -36,12 +61,15 @@ interface SecaoImportacaoDocumentosFiscaisProps {
     resultadoNfe?: ResultadoParsingLoteNfe,
   ) => Promise<void>
   disabled?: boolean
+  /** Histórico de auditoria (historico_vinculos) — alimenta os avisos dinâmicos de precisão */
+  historicoFaturamento?: RegistroHistoricoVinculo[]
 }
 
 export const SecaoImportacaoDocumentosFiscais: React.FC<SecaoImportacaoDocumentosFiscaisProps> = ({
   perfilAtual,
   onConfirmarImportacao,
   disabled = false,
+  historicoFaturamento = [],
 }) => {
   const [carregando, setCarregando] = useState(false)
   const [erroUpload, setErroUpload] = useState<string | null>(null)
@@ -358,6 +386,41 @@ export const SecaoImportacaoDocumentosFiscais: React.FC<SecaoImportacaoDocumento
 
   const docImportadoAnterior = perfilAtual.documentoFiscalImportado
 
+  // ---------------------------------------------------------------------------
+  // Avisos dinâmicos de fidelidade da importação (meses importados, mês atípico).
+  // Fonte real: entradas 'faturamento_importado*' do historico_vinculos (pb_hook
+  // appenda a cada importação de faturamento confirmada). Fallback: quando não há
+  // eventos mas existe documento fiscal importado, conta 1 período (o último).
+  // ---------------------------------------------------------------------------
+  const eventosFaturamento = (historicoFaturamento || [])
+    .filter(
+      (r) => r.acao === 'faturamento_importado' || r.acao === 'faturamento_importado_planilha',
+    )
+    .slice()
+    .sort((a, b) => (a.data < b.data ? -1 : 1))
+
+  const valoresMesesImportados = eventosFaturamento
+    .map((r) => extrairUltimoValorMonetario(r.detalhe_faturamento || ''))
+    .filter((v): v is number => v !== null && v > 0)
+
+  const totalMesesImportados =
+    eventosFaturamento.length > 0 ? eventosFaturamento.length : docImportadoAnterior ? 1 : 0
+
+  // Mês atípico: mais de um mês importado e um deles >30% fora da média dos demais
+  const mesesAtipicos: { ordem: number; desvioPct: number }[] = []
+  if (valoresMesesImportados.length > 1) {
+    valoresMesesImportados.forEach((v, i) => {
+      const demais = valoresMesesImportados.filter((_, j) => j !== i)
+      const mediaDemais = demais.reduce((acc, x) => acc + x, 0) / demais.length
+      if (mediaDemais > 0) {
+        const desvio = Math.abs(v - mediaDemais) / mediaDemais
+        if (desvio > 0.3) {
+          mesesAtipicos.push({ ordem: i + 1, desvioPct: Math.round(desvio * 100) })
+        }
+      }
+    })
+  }
+
   // IBS/CBS (integração antecipada): monta a lista dos 4 campos preenchidos apenas
   // quando o documento importado trouxe o grupo IBSCBS; origemCampos dá o badge de proveniência
   const camposIbsCbsComOrigem: {
@@ -465,17 +528,35 @@ export const SecaoImportacaoDocumentosFiscais: React.FC<SecaoImportacaoDocumento
                   </div>
                 </div>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={disabled || carregando}
-                  className="text-xs font-semibold bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-100/50 shrink-0 self-start sm:self-auto"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 mr-1" />
-                  Importar Outro Período
-                </Button>
+                <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={disabled || carregando}
+                    className="text-xs font-semibold bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-100/50"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                    Importar Outro Período
+                  </Button>
+                  <TooltipProvider delayDuration={150}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Sobre a precisão da análise por meses importados"
+                          className="p-1 text-emerald-700/70 hover:text-emerald-900 transition-colors rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
+                        >
+                          <Info className="w-4 h-4" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent className="max-w-[280px] text-[11px] leading-relaxed">
+                        {TEXTO_TOOLTIP_PRECISAO}
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </div>
               </div>
 
               {/* IBS/CBS (integração antecipada): só aparece quando o documento importado trouxe os valores */}
@@ -509,6 +590,64 @@ export const SecaoImportacaoDocumentosFiscais: React.FC<SecaoImportacaoDocumento
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Aviso dinâmico: precisão conforme meses já importados (histórico real) */}
+          {totalMesesImportados === 0 ? (
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-2.5 text-xs">
+              <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+              <p className="text-slate-600 leading-relaxed text-[11px]">
+                Nenhum período importado ainda. Importe o primeiro mês (SPED, Balancete ou NF-e)
+                para começar — quanto mais meses importados, mais precisa fica a análise.
+              </p>
+            </div>
+          ) : (
+            <div
+              className={`p-3.5 rounded-xl border flex items-start gap-2.5 text-xs ${
+                totalMesesImportados >= 12
+                  ? 'bg-emerald-50/80 border-emerald-200'
+                  : 'bg-amber-50/70 border-amber-200'
+              }`}
+            >
+              {totalMesesImportados >= 12 ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              ) : (
+                <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              )}
+              <p
+                className={`leading-relaxed text-[11px] ${
+                  totalMesesImportados >= 12 ? 'text-emerald-800' : 'text-amber-800'
+                }`}
+              >
+                Você já importou{' '}
+                <strong>
+                  {totalMesesImportados} {totalMesesImportados === 1 ? 'mês' : 'meses'}
+                </strong>{' '}
+                ({totalMesesImportados} {totalMesesImportados === 1 ? 'período' : 'períodos'}).{' '}
+                {totalMesesImportados >= 12
+                  ? 'Precisão real atingida: a média reflete o período completo.'
+                  : 'Recomendado: 12 meses para precisão real.'}
+              </p>
+            </div>
+          )}
+
+          {/* Alerta de mês atípico (>30% fora da média dos demais) */}
+          {mesesAtipicos.length > 0 && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 flex items-start gap-2.5 text-xs">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <span className="font-bold text-amber-900 block">Possível mês atípico</span>
+                <p className="text-amber-800 leading-relaxed text-[11px]">
+                  {mesesAtipicos
+                    .slice(0, 2)
+                    .map(
+                      (m) =>
+                        `O mês ${m.ordem} está ~${m.desvioPct}% fora da média dos demais — confirme se é sazonalidade.`,
+                    )
+                    .join(' ')}
+                </p>
+              </div>
             </div>
           )}
 
@@ -549,6 +688,26 @@ export const SecaoImportacaoDocumentosFiscais: React.FC<SecaoImportacaoDocumento
                     ? 'Lendo e analisando contas, movimentações e notas fiscais...'
                     : 'Arraste seu SPED, Balancete, NF-e (.XML) ou lote (.ZIP) aqui ou clique para selecionar'}
                 </h4>
+                {!docImportadoAnterior && (
+                  <TooltipProvider delayDuration={150}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Sobre a precisão da análise por meses importados"
+                          onClick={(e) => e.stopPropagation()}
+                          className="mx-auto flex items-center gap-1.5 text-[11px] text-slate-400 hover:text-slate-600 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-500 rounded"
+                        >
+                          <Info className="w-3.5 h-3.5" />
+                          Sobre a precisão por meses importados
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent className="max-w-[280px] text-[11px] leading-relaxed">
+                        {TEXTO_TOOLTIP_PRECISAO}
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                )}
                 <p className="text-xs text-slate-500">
                   Aceita <strong>EFD Contribuições</strong>, <strong>EFD ICMS/IPI</strong> (.TXT),{' '}
                   <strong>Balancete Contábil</strong> (.CSV ou .XLSX), <strong>NF-e</strong> (.XML,
