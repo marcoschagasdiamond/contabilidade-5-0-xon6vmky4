@@ -8,7 +8,11 @@ import { BannerIdentificacaoEmpresaBloqueada } from '@/components/dadosEmpresa/B
 import { BotaoRetornarDadosIniciais } from '@/components/common/BotaoRetornarDadosIniciais'
 import { CampoNcmAutocomplete } from '@/components/diagnosticos/CampoNcmAutocomplete'
 import { buscarNcmPorCodigo, formatarCodigoNcm, type ItemNcmCurado } from '@/data/tabelaNcmLc214'
-import { sugerirTesesPorItemNcm, type SugestaoNcmRecuperador } from '@/lib/ncmRecuperadorCreditos'
+import {
+  buscarSugestaoTesesPorNcm,
+  sugerirTesesPorItemNcm,
+  type SugestaoNcmRecuperador,
+} from '@/lib/ncmRecuperadorCreditos'
 
 interface Props {
   configuracoes: ConfiguracoesRecuperador
@@ -103,9 +107,13 @@ export default function ModuloConfiguracoesRecuperador({
       return
     }
 
-    const item = buscarNcmPorCodigo(codigo)
+    // 1) Tabela curada oficial da LC 214/2025; 2) composição NCM/NBS da fonte
+    // mestra (/dados-empresa, v0.0.561) via buscarSugestaoTesesPorNcm — que já
+    // cobre as duas fontes e o lote de NF-e, sempre como INDICAÇÃO visual.
+    const sugestao = buscarSugestaoTesesPorNcm(codigo)
+    const item = sugestao?.itemCurado ?? null
     if (item) {
-      const sug = sugerirTesesPorItemNcm(item)
+      const sug = sugestao ?? sugerirTesesPorItemNcm(item)
       onChange({
         ...configuracoes,
         ncm: item.codigo,

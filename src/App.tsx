@@ -73,6 +73,7 @@ import { analistaPossuiEscritorioPreenchido, gateEscritorioDispensado } from './
 // Reforma Tributária (Diamond Group)
 import Legislacao from './pages/Legislacao'
 import ReformaTributariaHub from './pages/reforma/ReformaTributariaHub'
+import ConsultaNcmNbs from './pages/ConsultaNcmNbs'
 import SubpageVisaoGeral from './pages/reforma/SubpageVisaoGeral'
 import SubpageCalendario from './pages/reforma/SubpageCalendario'
 import SubpageDicionario from './pages/reforma/SubpageDicionario'
@@ -366,6 +367,15 @@ const App = () => (
                     element={
                       <RotaAutenticada>
                         <ImportadorCasosReforma />
+                      </RotaAutenticada>
+                    }
+                  />
+                  {/* Consulta NCM/NBS/cClassTrib — ficha ANTES × DEPOIS (catálogos curados; card no hub) */}
+                  <Route
+                    path="/consulta-ncm-nbs"
+                    element={
+                      <RotaAutenticada>
+                        <ConsultaNcmNbs />
                       </RotaAutenticada>
                     }
                   />
