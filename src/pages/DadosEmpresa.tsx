@@ -3442,9 +3442,19 @@ export default function DadosEmpresa() {
           )}
 
           {/* ========================================================================= */}
-          {/* ABA FISCAL: BLOCOS 4 + SITUAÇÃO FISCAL + MULTI-UF                        */}
+          {/* ABA PARÂMETROS: PAINEL DE AVISOS DE COERÊNCIA FISCAL (NÃO BLOQUEANTE)    */}
           {/* ========================================================================= */}
-          {abaAtiva === 'fiscal' && (
+          {abaAtiva === 'parametros' && resultadoValidacao.avisosCoerencia.length > 0 && (
+            <PainelAvisosCoerencia
+              avisos={resultadoValidacao.avisosCoerencia}
+              onFocarCampo={rolarParaCampo}
+            />
+          )}
+
+          {/* ========================================================================= */}
+          {/* ABA PARÂMETROS: BLOCOS 4 + SITUAÇÃO FISCAL + MULTI-UF                    */}
+          {/* ========================================================================= */}
+          {abaAtiva === 'parametros' && (
             <>
               {/* BLOCO 4: FASE 2 — REFINAMENTO TRIBUTÁRIO & OPERACIONAL (FONTE MESTRA) */}
               <Card className="border border-[#D4AF37]/50 shadow-md bg-gradient-to-br from-white via-slate-50 to-amber-50/20 overflow-hidden">
@@ -4254,16 +4264,6 @@ export default function DadosEmpresa() {
                 onChangeVedacaoMeiOutra={handleChangeVedacaoMeiOutra}
               />
             </div>
-          )}
-
-          {/* ========================================================================= */}
-          {/* ABA PARÂMETROS: PAINEL DE AVISOS DE COERÊNCIA FISCAL (NÃO BLOQUEANTE)    */}
-          {/* ========================================================================= */}
-          {abaAtiva === 'parametros' && resultadoValidacao.avisosCoerencia.length > 0 && (
-            <PainelAvisosCoerencia
-              avisos={resultadoValidacao.avisosCoerencia}
-              onFocarCampo={rolarParaCampo}
-            />
           )}
 
           {/* BOTÕES DE AÇÃO: SALVAR / RESTAURAR */}
