@@ -61,6 +61,7 @@ import Modulo5TransicaoCronograma from '@/components/calculadora/Modulo5Transica
 import Modulo6Dashboard from '@/components/calculadora/Modulo6Dashboard'
 import ModuloDesoneracao from '@/components/calculadora/ModuloDesoneracao'
 import SimplesReformaConteudo from '@/components/simplesReforma/SimplesReformaConteudo'
+import AlertaPrazosSimples from '@/components/simplesReforma/AlertaPrazosSimples'
 
 type ModuloId =
   | 'modulo1'
@@ -904,6 +905,11 @@ function CalculadoraConteudo() {
                 onExportarDados={() => setModalExportarDadosAberto(true)}
                 gerandoPdf={gerandoPdf}
               />
+            )}
+            {moduloAtivo === 'simples-reforma' && (
+              <div className="mb-6">
+                <AlertaPrazosSimples destinoPrazos="#prazos" />
+              </div>
             )}
             {moduloAtivo === 'simples-reforma' && (
               <SimplesReformaConteudo

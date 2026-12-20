@@ -1,5 +1,4 @@
-/**
- * Cartão de alerta de prazos iminentes do Simples na Reforma 2027 (Fatia 2).
+/** Cartão de alerta de prazos iminentes do Simples na Reforma 2027 (Fatia 2).
  *
  * Lê a coleção `prazos_simples_reforma` via listarPrazos()/statusVencimento()
  * (zero lógica duplicada) e mostra APENAS o que pede ação agora:
@@ -8,8 +7,10 @@
  * Encerrados, permanentes (sem data) e prazos a mais de 30 dias NÃO aparecem.
  * Coleção vazia ou falha de rede ⇒ o componente não renderiza nada.
  *
- * Usado na /carteira e na Home do usuário logado (Index.tsx). Cartão linka
- * para /simples-reforma#prazos com CTA "Ver prazos e decisão".
+ * Usado na /carteira, na Home do usuário logado (Index.tsx) e no módulo
+ * "Simples na Reforma" da Calculadora IBS/CBS. Por padrão o CTA linka para
+ * /simples-reforma#prazos; na Calculadora o destino é interno do próprio
+ * painel (prop `destinoPrazos` = '#prazos', faz scroll, sem navegar para fora).
  *
  * Visual: âmbar para VALIDAR (marca de confiança), verde para o resto — o
  * mesmo padrão de badges de marca do PrazosOpcaoSimples.
@@ -40,7 +41,19 @@ function mensagemAlerta(prazo: PrazoSimplesReforma, dias: number | undefined): s
   return `${prazo.titulo}: vence em ${dias} ${dias === 1 ? 'dia' : 'dias'}`
 }
 
-export default function AlertaPrazosSimples() {
+const PADRAO_DESTINO_PRAZOS = '/simples-reforma#prazos'
+
+interface AlertaPrazosSimplesProps {
+  /**
+   * Destino do CTA. Padrão '/simples-reforma#prazos' (carteira/home).
+   * Na Calculadora: '#prazos' — rola até a tabela do próprio painel.
+   */
+  destinoPrazos?: string
+}
+
+export default function AlertaPrazosSimples({
+  destinoPrazos = PADRAO_DESTINO_PRAZOS,
+}: AlertaPrazosSimplesProps) {
   const [alertas, setAlertas] = useState<
     { prazo: PrazoSimplesReforma; mensagem: string; validar: boolean }[]
   >([])
@@ -115,7 +128,16 @@ export default function AlertaPrazosSimples() {
             ))}
           </ul>
           <Link
-            to="/simples-reforma#prazos"
+            to={destinoPrazos}
+            onClick={(e) => {
+              // Destino interno (#prazos na própria Calculadora): scroll manual,
+              // sem depender de mudança de rota/hash para funcionar.
+              if (destinoPrazos.startsWith('#')) {
+                e.preventDefault()
+                const alvo = destinoPrazos.replace(/^#/, '')
+                document.getElementById(alvo)?.scrollIntoView({ behavior: 'smooth' })
+              }
+            }}
             className={`mt-3 inline-flex items-center gap-1 text-xs font-bold hover:underline ${
               algumValidar ? 'text-amber-800' : 'text-[#07132B]'
             }`}

@@ -13,6 +13,7 @@ import {
   ScrollText,
   PackageSearch,
   Calculator,
+  CalendarClock,
 } from 'lucide-react'
 import { MODULOS_REFORMA } from '@/data/reformaTributariaData'
 import {
@@ -376,6 +377,49 @@ export default function ReformaTributariaHub() {
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-bold text-[#07132B] group-hover:text-[#D4AF37] group-hover:translate-x-1 transition-all">
                 Acessar
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          </Link>
+
+          {/* Prazos do Simples na Reforma — card da Fatia 3: janelas do art. 22-A
+              (Res. CGSN 196/2026) levando direto à tabela viva da /simples-reforma. */}
+          <Link
+            to="/simples-reforma#prazos"
+            className="group relative flex flex-col justify-between p-6 sm:p-7 rounded-2xl bg-white border border-slate-200 hover:border-[#D4AF37] shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1 overflow-hidden"
+          >
+            <div className="absolute top-0 left-0 right-0 h-1.5 bg-slate-100 group-hover:bg-gradient-to-r group-hover:from-[#D4AF37] group-hover:to-[#07132B] transition-all" />
+
+            <div>
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="w-12 h-12 rounded-xl bg-[#07132B] flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
+                  <CalendarClock className="w-6 h-6 text-[#D4AF37]" />
+                </div>
+                <span className="text-[11px] font-extrabold text-[#D4AF37] uppercase tracking-wider bg-[#07132B] px-2.5 py-0.5 rounded-md">
+                  Prazos do Simples
+                </span>
+              </div>
+
+              <h3 className="text-lg font-heading font-extrabold text-[#07132B] group-hover:text-[#1A365D] transition-colors leading-snug">
+                Prazos do Simples na Reforma
+              </h3>
+              <p className="text-xs font-semibold text-[#D4AF37] mt-1 mb-3">
+                Janelas do art. 22-A (Res. CGSN 196/2026)
+              </p>
+
+              <p className="text-sm text-slate-600 leading-relaxed mb-6">
+                Quando entrar e sair do regime regular na CBS/IBS: janelas de opção e cancelamento,
+                desistência 2026 e opção com efeito no meio do ano — tabela viva, atualizada no
+                painel
+              </p>
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-400 group-hover:text-[#07132B] transition-colors">
+                Alerta vivo de janela corrente · CTA .ics
+              </span>
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#07132B] group-hover:text-[#D4AF37] group-hover:translate-x-1 transition-all">
+                Ver prazos
                 <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </div>

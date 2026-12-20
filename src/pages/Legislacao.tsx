@@ -158,6 +158,20 @@ const NORMAS_CHAVE_REFORMA: NormaChaveReforma[] = [
     linkOficial:
       'https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/erc2026/emc143.htm',
   },
+  {
+    id: 'resolucao-cgsn-196-2026',
+    pilar: 'Regulamentação do Simples Nacional (CGSN)',
+    titulo: 'Resolução CGSN nº 196/2026 — Opção pelo regime regular na CBS/IBS',
+    tipo: 'Resolução CGSN',
+    numero: '196/2026',
+    ano: 2026,
+    orgao: 'Comitê Gestor do Simples Nacional (CGSN)',
+    tributo: 'Simples Nacional / IBS/CBS',
+    dataPublicacao: '2026',
+    ementa:
+      'Disciplina o exercício da OPÇÃO PELO REGIME REGULAR de tributação na CBS e no IBS (art. 22-A da Resolução CGSN 140/2018) pelos contribuintes optantes pelo Simples Nacional: janelas anuais de opção e de cancelamento (exercício seguinte), opção com efeito no meio do ano nos casos permitidos e tratamento da desistência da opção já manifestada para 2026 — ponto em que a Secex/Secom divergiu do entendimento inicial do CGSN, exigindo conferência do texto vigente antes da decisão.',
+    linkOficial: 'https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto/simples-nacional',
+  },
 ]
 
 export default function Legislacao() {
