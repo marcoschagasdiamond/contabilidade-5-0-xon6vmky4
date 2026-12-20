@@ -7,8 +7,6 @@
  *     faturamento mensal 50.000, 40% B2B, compras 20.000, alíq. compras 10,5%)
  *     está travado: Caminho A R$ 3.595,00 (7,19%), Caminho B R$ 6.187,78 (12,38%),
  *     diferença B−A R$ 2.592,78.
- *  3. comparativo LEGADO Simples × Regime Regular (simplesReformaSimuladorLegado)
- *     — contrato v0.0.582 congelado até a fatia 3 (UI) trocar para o modelo novo.
  *
  * Fixtures sintéticas com valores inventados (não são as tabelas do banco — o
  * motor lê as tabelas dos anexos das coleções PocketBase em tempo real).
@@ -20,10 +18,6 @@ import {
   type TabelaAnexo,
   type TabelaFaixa,
 } from '@/lib/simplesReforma'
-import {
-  calcularSimuladorSimplesRegular,
-  type EntradaSimulador,
-} from '@/lib/simplesReformaSimulador'
 import {
   calcularCaminhosArt22a,
   ALIQUOTA_REFERENCIA_B,
@@ -295,15 +289,5 @@ describe('simplesReformaSimulador — motor A × B (art. 22-A)', () => {
     // B = 3.595 − 557,225 + 5.250 = 8.287,775
     expect(r.caminhoB.custoMensal).toBeCloseTo(8_287.78, 2)
     expect(r.diferencaBA).toBeCloseTo(4_692.78, 2)
-  })
-})
-
-// ---------------------------------------------------------------------------
-// 3. Contrato LEGADO (v0.0.582) — congelado até a fatia 3 da UI
-// ---------------------------------------------------------------------------
-
-describe('simplesReformaSimuladorLegado — contrato congelado v0.0.582', () => {
-  it('exporta calcularSimuladorSimplesRegular pelo mesmo caminho (compatibilidade de import)', () => {
-    expect(typeof calcularSimuladorSimplesRegular).toBe('function')
   })
 })

@@ -47,7 +47,6 @@ import { carregarTabelasSimplesReforma } from '@/services/simplesReforma'
 import SimuladorSimplesRegular from '@/components/simplesReforma/SimuladorSimplesRegular'
 import PrazosOpcaoSimples from '@/components/simplesReforma/PrazosOpcaoSimples'
 import { lerPrefillSimplesReforma, segmentoDoTipoAtividade } from '@/lib/simplesReformaPrefill'
-import type { CustoAdicionalRegular } from '@/lib/simplesReformaSimulador'
 
 const BRL = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const PCT = (v: number) =>
@@ -276,14 +275,6 @@ export default function SimplesReformaConteudo({
 
   const marcarEditado = (campo: keyof typeof editados) =>
     setEditados((prev) => (prev[campo] ? prev : { ...prev, [campo]: true }))
-
-  // Regime da sessão (simulador Simples × Regular): 'Lucro Presumido' → compara
-  // com Lucro Presumido; qualquer outro → Lucro Real.
-  const regimeRegular: CustoAdicionalRegular = useMemo(() => {
-    const regimeRaw = valoresVivos ? (valoresVivos.regime ?? '') : (prefill?.regime ?? '')
-    return regimeRaw === 'Lucro Real' ? 'lucro_real' : 'lucro_presumido'
-  }, [valoresVivos?.regime, prefill])
-
   useEffect(() => {
     let cancelado = false
     carregarTabelasSimplesReforma()
@@ -341,11 +332,11 @@ export default function SimplesReformaConteudo({
   // Entradas iniciais do simulador: valores vivos no módulo embutido, rascunho
   // na página standalone. A key força o remount quando os valores vivos mudam
   // (mesma propagação em tempo real da calculadora DAS acima).
-  const receitaAnualInicial =
+  const receitaMesInicial =
     valoresVivos && vivoFat12 > 0
-      ? String(Math.round(vivoFat12))
+      ? String(Math.round(vivoFat12 / 12))
       : !valoresVivos && fatInicial > 0
-        ? String(Math.round(fatInicial))
+        ? String(Math.round(fatInicial / 12))
         : undefined
   const folha12Inicial =
     valoresVivos || fatInicial > 0
@@ -358,7 +349,7 @@ export default function SimplesReformaConteudo({
         )
       : undefined
   const chaveSimulador = valoresVivos
-    ? `${receitaAnualInicial ?? ''}-${folha12Inicial ?? ''}-${regimeRegular}`
+    ? `${receitaMesInicial ?? ''}-${folha12Inicial ?? ''}`
     : undefined
 
   return (
@@ -700,9 +691,8 @@ export default function SimplesReformaConteudo({
           key={chaveSimulador}
           anexos={anexos}
           faixas={faixas}
-          receitaAnualInicial={receitaAnualInicial}
+          receitaMesInicial={receitaMesInicial}
           folha12Inicial={folha12Inicial}
-          regimeRegularInicial={regimeRegular}
         />
         <PrazosOpcaoSimples />
       </div>

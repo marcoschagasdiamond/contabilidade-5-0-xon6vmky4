@@ -1,21 +1,25 @@
 /**
- * Simulador "Simples × Regime Regular" — Simples na Reforma 2027 (Parte 2).
+ * Simulador "Simples × Regular" — decisão isolada do art. 22-A (Caminho A ×
+ * Caminho B), modelo da planilha "Simples Nacional na Reforma Tributária 2027",
+ * aba "Simples × Regime Regular". FATIA 3: consome o motor NOVO
+ * (calcularCaminhosArt22a, em simplesReformaSimulador.ts).
  *
- * Comparativo lado a lado do custo anual do Simples Nacional contra o regime
- * regular (Lucro Presumido / Lucro Real) para o mesmo faturamento/segmento,
- * modelando as regras centrais da decisão de 2027:
- *  - DAS reduzido das parcelas de CBS/IBS (art. 22-A da Res. CGSN 140/2018,
- *    redação Res. CGSN 196/2026);
- *  - Crédito limitado do cliente B2B (art. 58, §§ 4º e 7º, redação Res. CGSN
- *    196/2026; LC 123/2006, art. 23, § 1º-A).
+ *  - Caminho A: DAS cheio com CBS/IBS por dentro (partilha da faixa); cliente
+ *    B2B credita apenas a fatia de CBS+IBS efetivamente cobrada no DAS
+ *    (LC 214/2025, art. 47, § 9º, I; Res. CGSN 140/2018, art. 58, §§ 4º e 7º).
+ *  - Caminho B: option pelo regime regular de CBS/IBS (art. 22-A) — DAS
+ *    reduzido + CBS/IBS por fora à alíquota de referência (padrão 10,5%) MENOS
+ *    os créditos das compras; cliente B2B recebe o crédito integral da nota.
  *
- * Recebe as tabelas DO BANCO por props (o pai, /simples-reforma, já as carrega
- * via migração 0116) — este componente não refaz o fetch. Cada lado tem botão
- * "Ver memória de cálculo" que expande a trilha passo a passo com fonte legal
- * e badge CONFIRMADO/SECUNDÁRIO/VALIDAR (padrão Radar/Legislação).
+ * Entradas novas pedidas pelo usuário: % de vendas B2B editável (padrão 40),
+ * compras do mês com direito a crédito (R$) e alíquota CBS+IBS das compras
+ * (padrão 10,5%). Resultados em R$ e % do faturamento, crédito extra ao
+ * cliente no Caminho B e diferença B−A destacada. Cada caminho tem memória de
+ * cálculo própria expansível com fonte legal e badge CONFIRMADO/SECUNDÁRIO/
+ * VALIDAR.
  *
- * MEI: o motor bloqueia o comparativo (DAS fixo R$ 7,00 — CBS R$ 0,994 + IBS
- * R$ 0,006 — já calculado na calculadora da parte 1 acima nesta página).
+ * Recebe as tabelas DO BANCO por props (o pai já as carrega via migração 0116)
+ * — este componente não refaz o fetch. MEI: o motor bloqueia o comparativo.
  */
 
 import { useMemo, useState } from 'react'
@@ -24,11 +28,9 @@ import {
   ChevronDown,
   GitCompareArrows,
   AlertTriangle,
-  Building2,
-  Users,
-  Scale,
   Percent,
-  Info,
+  Scale,
+  TrendingDown,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -43,13 +45,15 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import {
-  calcularSimuladorSimplesRegular,
-  type CustoAdicionalRegular,
+  ALIQUOTA_REFERENCIA_B,
+  AVISO_APOIO_DECISAO,
+  PCT_B2B_PADRAO,
+  calcularCaminhosArt22a,
+  type CaminhoResultado,
+  type EntradaCaminhos,
   type LinhaMemoriaSimulador,
   type MarcaSimulador,
-  type PerfilClientes,
-  type ResultadoLado,
-  type ResultadoSimulador,
+  type ResultadoCaminhos,
 } from '@/lib/simplesReformaSimulador'
 import type { TabelaAnexo, TabelaFaixa } from '@/lib/simplesReforma'
 
@@ -136,21 +140,19 @@ function LinhaMemoriaSimuladorExpansivel({ linha }: { linha: LinhaMemoriaSimulad
   )
 }
 
-/** Painel de um lado do comparativo, com botão de memória expansível. */
-function LadoComparativo({
+/** Painel de um caminho do comparativo, com botão de memória expansível. */
+function PainelCaminho({
   titulo,
   subtitulo,
-  destaque,
-  linhas,
-  resultado,
+  caminho,
   corDestaque,
+  rotuloCreditoExtra,
 }: {
   titulo: string
   subtitulo: string
-  destaque: string
-  linhas: Array<{ rotulo: string; valor: string; destaque?: boolean }>
-  resultado: ResultadoLado
+  caminho: CaminhoResultado
   corDestaque: 'ouro' | 'azul'
+  rotuloCreditoExtra: string
 }) {
   const [memoriaAberta, setMemoriaAberta] = useState(false)
   return (
@@ -171,31 +173,24 @@ function LadoComparativo({
             corDestaque === 'ouro' ? 'text-slate-300' : 'text-slate-500'
           }`}
         >
-          Carga total anual (estimativa)
+          Custo mensal (estimativa)
         </p>
         <p
           className={`text-xl font-black ${corDestaque === 'ouro' ? 'text-[#D4AF37]' : 'text-[#07132B]'}`}
         >
-          {destaque}
+          {BRL(caminho.custoMensal)}
+        </p>
+        <p
+          className={`text-[11px] font-mono ${corDestaque === 'ouro' ? 'text-slate-300' : 'text-slate-500'}`}
+        >
+          {PCT(caminho.custoPctReceita)} do faturamento do mês
         </p>
       </div>
-      <ul className="space-y-1.5">
-        {linhas.map((l) => (
-          <li
-            key={l.rotulo}
-            className="flex items-center justify-between gap-2 text-xs border-b border-slate-100 pb-1.5 last:border-none"
-          >
-            <span className="text-slate-600">{l.rotulo}</span>
-            <span
-              className={`font-mono font-bold whitespace-nowrap ${
-                l.destaque ? 'text-[#D4AF37]' : 'text-[#07132B]'
-              }`}
-            >
-              {l.valor}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div className="p-3 rounded-xl bg-sky-50 border border-sky-200">
+        <p className="text-[11px] font-semibold text-slate-500 uppercase">{rotuloCreditoExtra}</p>
+        <p className="text-lg font-black text-sky-900">{BRL(caminho.creditoExtraClienteB2b)}</p>
+      </div>
+      <p className="text-[11px] text-slate-500 font-mono break-words">{caminho.formula}</p>
       <Button
         type="button"
         variant="outline"
@@ -213,7 +208,7 @@ function LadoComparativo({
       </Button>
       {memoriaAberta && (
         <ol className="space-y-2" aria-label={`Memória de cálculo — ${titulo}`}>
-          {resultado.memoria.map((linha) => (
+          {caminho.memoria.map((linha) => (
             <LinhaMemoriaSimuladorExpansivel key={linha.ordem} linha={linha} />
           ))}
         </ol>
@@ -225,29 +220,25 @@ function LadoComparativo({
 export interface SimuladorSimplesRegularProps {
   anexos: TabelaAnexo[]
   faixas: TabelaFaixa[]
-  /** Pré-preenchimento (atalho da Calculadora IBS/CBS): receita bruta anual. */
-  receitaAnualInicial?: string
+  /** Pré-preenchimento (Calculadora IBS/CBS ou /simples-reforma): receita do MÊS. */
+  receitaMesInicial?: string
   /** Pré-preenchimento: folha de pagamento dos últimos 12 meses. */
   folha12Inicial?: string
-  /** Pré-preenchimento: regime regular de comparação ('lucro_presumido' | 'lucro_real'). */
-  regimeRegularInicial?: CustoAdicionalRegular
 }
 
 export default function SimuladorSimplesRegular({
   anexos,
   faixas,
-  receitaAnualInicial,
+  receitaMesInicial,
   folha12Inicial,
-  regimeRegularInicial,
 }: SimuladorSimplesRegularProps) {
-  const [receitaAnual, setReceitaAnual] = useState(receitaAnualInicial ?? '1200000')
+  const [receitaMes, setReceitaMes] = useState(receitaMesInicial ?? '50000')
   const [segmento, setSegmento] = useState('comercio')
   const [anexoManual, setAnexoManual] = useState<string | null>(null)
   const [folha12, setFolha12] = useState(folha12Inicial ?? '120000')
-  const [perfilClientes, setPerfilClientes] = useState<PerfilClientes>('misto')
-  const [custoAdicional, setCustoAdicional] = useState<CustoAdicionalRegular>(
-    regimeRegularInicial ?? 'lucro_presumido',
-  )
+  const [pctB2b, setPctB2b] = useState(String(PCT_B2B_PADRAO))
+  const [comprasComCredito, setComprasComCredito] = useState('20000')
+  const [aliquotaComprasPct, setAliquotaComprasPct] = useState(String(ALIQUOTA_REFERENCIA_B))
 
   const numero = (s: string) => Number(String(s).replace(/\./g, '').replace(',', '.')) || 0
 
@@ -255,28 +246,27 @@ export default function SimuladorSimplesRegular({
     const seg = SEGMENTOS_SIMULADOR.find((s) => s.valor === segmento)
     const chave = anexoManual ?? seg?.anexo ?? ''
     if (chave === 'FATOR_R') {
-      const rbt12 = numero(receitaAnual) / 12
+      // Fator R = folha 12m ÷ RBT12; a base aqui é a receita do mês × 12.
+      const rbt12 = numero(receitaMes) * 12
       const sugerido = rbt12 > 0 && numero(folha12) / rbt12 >= 0.28 ? 'III' : 'V'
       return anexos.find((a) => a.anexo === sugerido) ?? anexos.find((a) => a.anexo === 'III')
     }
     return anexos.find((a) => a.anexo === chave) ?? anexos[0]
-  }, [anexos, segmento, anexoManual, receitaAnual, folha12])
+  }, [anexos, segmento, anexoManual, receitaMes, folha12])
 
   const usaFatorR = Boolean(anexoSeguro?.fator_r)
 
-  const resultado: ResultadoSimulador | null = useMemo(() => {
+  const resultado: ResultadoCaminhos | null = useMemo(() => {
     if (anexos.length === 0) return null
-    return calcularSimuladorSimplesRegular({
+    return calcularCaminhosArt22a({
       anexo: anexoSeguro,
       faixas: faixas.filter((f) => f.anexo === anexoSeguro?.anexo),
-      receitaAnual: numero(receitaAnual),
-      custoAdicionalRegular: custoAdicional,
-      perfilClientes,
-      folha12: numero(folha12),
-    })
-  }, [anexos, faixas, anexoSeguro, receitaAnual, custoAdicional, perfilClientes, folha12])
-
-  const venceSimples = (resultado?.ok ?? false) && (resultado?.economiaSimples ?? 0) > 0
+      receitaMes: numero(receitaMes),
+      pctB2b: numero(pctB2b),
+      comprasComCredito: numero(comprasComCredito),
+      aliquotaComprasPct: numero(aliquotaComprasPct),
+    } satisfies EntradaCaminhos)
+  }, [anexos, faixas, anexoSeguro, receitaMes, pctB2b, comprasComCredito, aliquotaComprasPct])
 
   return (
     <section aria-labelledby="titulo-simulador-simples-regular" className="space-y-6">
@@ -287,28 +277,42 @@ export default function SimuladorSimplesRegular({
             className="text-base font-bold text-[#07132B] flex items-center gap-2"
           >
             <GitCompareArrows className="w-4 h-4 text-[#D4AF37]" aria-hidden="true" />
-            Simulador Simples × Regime Regular — a decisão de 2027
+            Simulador Simples × Regular — a decisão do art. 22-A em 2027
           </CardTitle>
           <p className="text-xs text-slate-500 leading-relaxed">
-            Compara o custo anual dos dois caminhos para o mesmo faturamento, modelando o{' '}
-            <strong>DAS reduzido das parcelas de CBS/IBS</strong> (art. 22-A da Res. CGSN 140/2018,
-            redação Res. CGSN 196/2026) e o <strong>crédito limitado do cliente B2B</strong> (art.
-            58, §§ 4º e 7º) — a regra que faz cliente PJ preferir fornecedor do regime regular. MEI:
-            use a calculadora DAS acima (DAS fixo, comparativo não se aplica).
+            Compara o custo MENSAL dos dois caminhos para o mesmo faturamento, modelando a{' '}
+            <strong>decisão isolada do art. 22-A</strong> da Res. CGSN 140/2018 (redação Res. CGSN
+            196/2026): <strong>Caminho A</strong> — DAS cheio com CBS/IBS por dentro, cliente B2B
+            credita só a fatia do DAS (LC 214/2025, art. 47, § 9º, I; Res. CGSN 140, art. 58, §§ 4º
+            e 7º); <strong>Caminho B</strong> — DAS reduzido + CBS/IBS por fora à alíquota de
+            referência, com crédito integral ao cliente B2B. MEI: use a calculadora DAS acima (DAS
+            fixo, comparativo não se aplica).
           </p>
         </CardHeader>
         <CardContent className="space-y-5">
+          {/* AVISO DE APOIO À DECISÃO (pedido do usuário, padrão âmbar do sistema) */}
+          <div
+            role="note"
+            className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-300"
+          >
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="text-xs text-amber-800 font-semibold">{AVISO_APOIO_DECISAO}</p>
+          </div>
+
           {/* ENTRADAS */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="sim-receita-anual">Receita bruta anual 2027 (R$)</Label>
+              <Label htmlFor="sim-receita-mes">Faturamento do mês (R$)</Label>
               <Input
-                id="sim-receita-anual"
+                id="sim-receita-mes"
                 inputMode="decimal"
-                value={receitaAnual}
-                onChange={(e) => setReceitaAnual(e.target.value)}
-                placeholder="Ex.: 1200000"
+                value={receitaMes}
+                onChange={(e) => setReceitaMes(e.target.value)}
+                placeholder="Ex.: 50000"
               />
+              <p className="text-[11px] text-slate-500">
+                Base do DAS e dos dois caminhos (a faixa usa o valor × 12).
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="sim-segmento">Segmento</Label>
@@ -332,61 +336,72 @@ export default function SimuladorSimplesRegular({
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="sim-perfil">Perfil dos clientes</Label>
-              <Select
-                value={perfilClientes}
-                onValueChange={(v) => setPerfilClientes(v as PerfilClientes)}
-              >
-                <SelectTrigger id="sim-perfil">
-                  <SelectValue placeholder="Perfil" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="b2b">B2B — empresas (100%)</SelectItem>
-                  <SelectItem value="misto">Misto — empresas e consumidor final</SelectItem>
-                  <SelectItem value="b2c">B2C — consumidor final (100%)</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label htmlFor="sim-pct-b2b">% de vendas B2B (empresas)</Label>
+              <Input
+                id="sim-pct-b2b"
+                inputMode="numeric"
+                value={pctB2b}
+                onChange={(e) => setPctB2b(e.target.value)}
+                placeholder="Ex.: 40"
+              />
+              <p className="text-[11px] text-slate-500">
+                Peso do crédito do cliente na decisão (padrão {PCT_B2B_PADRAO}%).
+              </p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="sim-regime">Regime regular de comparação</Label>
-              <Select
-                value={custoAdicional}
-                onValueChange={(v) => setCustoAdicional(v as CustoAdicionalRegular)}
-              >
-                <SelectTrigger id="sim-regime">
-                  <SelectValue placeholder="Regime" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="lucro_presumido">Lucro Presumido</SelectItem>
-                  <SelectItem value="lucro_real">Lucro Real</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label htmlFor="sim-compras">Compras do mês com crédito (R$)</Label>
+              <Input
+                id="sim-compras"
+                inputMode="decimal"
+                value={comprasComCredito}
+                onChange={(e) => setComprasComCredito(e.target.value)}
+                placeholder="Ex.: 20000"
+              />
+              <p className="text-[11px] text-slate-500">
+                Insumos/mercadorias com destaque de CBS/IBS na nota.
+              </p>
             </div>
           </div>
 
-          {usaFatorR && (
-            <div className="space-y-1.5 max-w-sm">
-              <Label htmlFor="sim-folha12">Folha de pagamento (últimos 12 meses, R$)</Label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="sim-aliquota-compras">Alíquota CBS+IBS das compras (%)</Label>
               <Input
-                id="sim-folha12"
+                id="sim-aliquota-compras"
                 inputMode="decimal"
-                value={folha12}
-                onChange={(e) => setFolha12(e.target.value)}
-                placeholder="Ex.: 120000"
+                value={aliquotaComprasPct}
+                onChange={(e) => setAliquotaComprasPct(e.target.value)}
+                placeholder="Ex.: 10,5"
               />
               <p className="text-[11px] text-slate-500">
-                Fator R define o anexo de serviços: ≥ 28% → Anexo III; menor → Anexo V (art. 18, §
-                5º-B, LC 123/2006).
+                Padrão {PCT(ALIQUOTA_REFERENCIA_B)} — alíquota de referência 2027 (Res. SF 61/2026 +
+                ADCT art. 127).
               </p>
             </div>
-          )}
+            {usaFatorR && (
+              <div className="space-y-1.5">
+                <Label htmlFor="sim-folha12">Folha de pagamento (últimos 12 meses, R$)</Label>
+                <Input
+                  id="sim-folha12"
+                  inputMode="decimal"
+                  value={folha12}
+                  onChange={(e) => setFolha12(e.target.value)}
+                  placeholder="Ex.: 120000"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Fator R define o anexo de serviços: ≥ 28% → Anexo III; menor → Anexo V (art. 18, §
+                  5º-B, LC 123/2006).
+                </p>
+              </div>
+            )}
+          </div>
 
           {anexoSeguro && (
             <p className="text-[11px] text-slate-500">
-              Anexo usado no lado Simples: <strong>{anexoSeguro.rotulo}</strong>
+              Anexo usado: <strong>{anexoSeguro.rotulo}</strong>
               {resultado?.ok &&
-                resultado.dasSimples.memoria.length >= 2 &&
-                ` (alíq. efetiva ${resultado.dasSimples.memoria[1].valor})`}
+                typeof resultado.aliquotaEfetivaPct === 'number' &&
+                ` (alíq. efetiva ${PCT(resultado.aliquotaEfetivaPct)}, ${resultado.faixa}ª faixa)`}
             </p>
           )}
 
@@ -402,122 +417,96 @@ export default function SimuladorSimplesRegular({
 
           {resultado?.ok && (
             <>
-              {/* VEREDITO */}
+              {/* LINHA DE DECISÃO — diferença B − A destacada */}
               <div className="p-4 rounded-xl bg-[#07132B] border border-[#D4AF37]/40">
                 <p className="text-[11px] font-semibold uppercase text-slate-300 flex items-center gap-1.5">
                   <Scale className="w-3.5 h-3.5 text-[#D4AF37]" aria-hidden="true" />
-                  Veredito do comparativo (carga anual estimada)
+                  Linha de decisão (custo mensal do Caminho B − Caminho A)
                 </p>
                 <p className="text-lg font-black text-[#D4AF37] mt-1">
-                  {venceSimples ? 'Simples sai mais barato' : 'Regime regular sai mais barato'} —{' '}
-                  {BRL(Math.abs(resultado.economiaSimples))} de diferença por ano
+                  {resultado.diferencaBA > 0
+                    ? 'Caminho A sai mais barato'
+                    : resultado.diferencaBA < 0
+                      ? 'Caminho B sai mais barato'
+                      : 'Os dois caminhos empatam'}{' '}
+                  — {BRL(Math.abs(resultado.diferencaBA))} de diferença no mês
                 </p>
                 <p className="text-[11px] text-slate-300 mt-1">
-                  Simples (DAS reduzido + CBS/IBS por fora): {BRL(resultado.dasSimples.cargaTotal)}{' '}
-                  · {custoAdicional === 'lucro_presumido' ? 'Lucro Presumido' : 'Lucro Real'}:{' '}
-                  {BRL(resultado.regular.cargaTotal)}
+                  Caminho A: {BRL(resultado.caminhoA.custoMensal)} (
+                  {PCT(resultado.caminhoA.custoPctReceita)}) · Caminho B:{' '}
+                  {BRL(resultado.caminhoB.custoMensal)} ({PCT(resultado.caminhoB.custoPctReceita)})
+                </p>
+                <p className="text-[11px] text-slate-300 mt-1">
+                  Antes de decidir, veja o crédito extra que o cliente B2B recebe no Caminho B — o
+                  custo extra pode ser repassado no preço.
                 </p>
               </div>
 
-              {/* COMPARATIVO LADO A LADO */}
+              {/* COMPARATIVO LADO A LADO (Caminho A × Caminho B) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <LadoComparativo
-                  titulo="Simples Nacional"
-                  subtitulo="DAS por dentro e opção do art. 22-A (CBS/IBS por fora)"
-                  destaque={BRL(resultado.dasSimples.cargaTotal)}
-                  resultado={resultado.dasSimples}
+                <PainelCaminho
+                  titulo="Caminho A — permanecer no Simples integral"
+                  subtitulo="DAS cheio com CBS/IBS por dentro (partilha da faixa) — sem opção pelo art. 22-A"
+                  caminho={resultado.caminhoA}
                   corDestaque="ouro"
-                  linhas={[
-                    { rotulo: 'DAS anual (por dentro)', valor: BRL(resultado.dasSimples.dasAnual) },
-                    {
-                      rotulo: 'Fatia CBS+IBS no DAS',
-                      valor: BRL(resultado.dasSimples.dasParteCbsIbs),
-                    },
-                    {
-                      rotulo: 'DAS reduzido (art. 22-A)',
-                      valor: BRL(resultado.dasSimples.dasReduzidoAnual),
-                      destaque: true,
-                    },
-                    {
-                      rotulo: 'CBS+IBS por fora (estimativa)',
-                      valor: BRL(resultado.dasSimples.cbsIbsPorFora),
-                    },
-                  ]}
+                  rotuloCreditoExtra="Crédito do cliente B2B (limitado à fatia do DAS)"
                 />
-                <LadoComparativo
-                  titulo={custoAdicional === 'lucro_presumido' ? 'Lucro Presumido' : 'Lucro Real'}
-                  subtitulo="Carga federal aproximada para o mesmo faturamento (IRPJ, CSLL, PIS/COFINS)"
-                  destaque={BRL(resultado.regular.cargaTotal)}
-                  resultado={resultado.regular}
+                <PainelCaminho
+                  titulo="Caminho B — opção pelo regime regular (art. 22-A)"
+                  subtitulo="DAS reduzido + CBS/IBS por fora à alíquota de referência − créditos das compras"
+                  caminho={resultado.caminhoB}
                   corDestaque="azul"
-                  linhas={[
-                    {
-                      rotulo: 'IRPJ + CSLL + PIS/COFINS (estimativa)',
-                      valor: BRL(resultado.regular.cargaTotal),
-                      destaque: true,
-                    },
-                    { rotulo: 'ISS/ICMS', valor: 'Não incluído' },
-                  ]}
+                  rotuloCreditoExtra="Crédito do cliente B2B (integral sobre a nota)"
                 />
               </div>
 
-              {/* CRÉDITO B2B */}
-              <div className="p-4 rounded-xl border border-sky-300 bg-sky-50 space-y-2">
-                <p className="text-sm font-bold text-sky-900 flex items-center gap-1.5">
-                  <Building2 className="w-4 h-4" aria-hidden="true" />
-                  O que o cliente B2B credita comprando de você (art. 58, §§ 4º e 7º)
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <div className="p-3 rounded-xl bg-white border border-sky-200">
-                    <p className="text-[11px] font-semibold text-slate-500 uppercase">De Simples</p>
-                    <p className="text-lg font-black text-[#07132B]">
-                      {BRL(resultado.creditoClienteSimples)}
-                    </p>
-                    <p className="text-[11px] text-slate-500">crédito limitado (por ano)</p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-sky-200">
-                    <p className="text-[11px] font-semibold text-slate-500 uppercase">
-                      De regime regular
-                    </p>
-                    <p className="text-lg font-black text-[#07132B]">
-                      {BRL(resultado.creditoClienteRegular)}
-                    </p>
-                    <p className="text-[11px] text-slate-500">crédito integral (por ano)</p>
-                  </div>
+              {/* CRÉDITO EXTRA AO CLIENTE NO CAMINHO B + DIFERENÇA B − A */}
+              <div className="p-4 rounded-xl border border-sky-300 bg-sky-50">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div className="p-3 rounded-xl bg-white border border-sky-200">
                     <p className="text-[11px] font-semibold text-slate-500 uppercase flex items-center gap-1">
                       <Percent className="w-3 h-3" aria-hidden="true" />
-                      Atrito competitivo
+                      Crédito extra do cliente B2B no Caminho B
                     </p>
-                    <p className="text-lg font-black text-[#07132B]">
-                      {PCT(resultado.descontoParaEmpatar)}
+                    <p className="text-lg font-black text-sky-900">
+                      {BRL(
+                        Math.max(
+                          0,
+                          resultado.caminhoB.creditoExtraClienteB2b -
+                            resultado.caminhoA.creditoExtraClienteB2b,
+                        ),
+                      )}
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      desconto de preço para empatar o crédito do cliente
+                      por mês — quanto mais crédito o cliente PJ tem, mais fácil competir (LC
+                      214/2025, art. 47, § 9º, I)
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white border border-amber-300">
+                    <p className="text-[11px] font-semibold text-slate-500 uppercase flex items-center gap-1">
+                      <TrendingDown className="w-3 h-3" aria-hidden="true" />
+                      Diferença B − A (linha de decisão)
+                    </p>
+                    <p
+                      className={`text-lg font-black ${
+                        resultado.diferencaBA > 0 ? 'text-rose-700' : 'text-emerald-700'
+                      }`}
+                    >
+                      {resultado.diferencaBA > 0 ? '+' : ''}
+                      {BRL(resultado.diferencaBA).replace('R$', 'R$ ')}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      custo MENSAL do Caminho B menos o do Caminho A
                     </p>
                   </div>
                 </div>
-                <p className="text-[11px] text-sky-800 flex items-start gap-1.5">
-                  <Users className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                  Cliente PJ do regime regular só credita o que sua nota mostra em CBS+IBS (a fatia
-                  do DAS). O fornecedor do regime regular credita o valor cheio — por isso o perfil
-                  B2B pesa na decisão. Fornecedor do Simples que optou pelo art. 22-A gera crédito
-                  integral, como o regime regular.
+                <p className="text-[11px] text-sky-800 mt-2">
+                  Cliente PJ que compra de optante do Simples SEM a opção (Caminho A) credita apenas
+                  a fatia de CBS+IBS efetivamente cobrada no DAS; com a opção (Caminho B), recebe o
+                  crédito integral da nota, como o regime regular — por isso o % B2B pesa na
+                  decisão.
                 </p>
               </div>
-
-              {/* MEMÓRIA B2B (passos 8–10 do lado Simples) */}
-              <details className="rounded-xl border border-slate-200 bg-white p-3">
-                <summary className="text-xs font-bold text-[#07132B] cursor-pointer flex items-center gap-1.5">
-                  <Info className="w-3.5 h-3.5 text-[#D4AF37]" aria-hidden="true" />
-                  Ver memória de cálculo do crédito B2B ({resultado.memoriaB2b.length} passos)
-                </summary>
-                <ol className="space-y-2 mt-3" aria-label="Memória de cálculo do crédito B2B">
-                  {resultado.memoriaB2b.map((linha) => (
-                    <LinhaMemoriaSimuladorExpansivel key={linha.ordem} linha={linha} />
-                  ))}
-                </ol>
-              </details>
             </>
           )}
         </CardContent>

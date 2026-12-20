@@ -3,11 +3,9 @@
  * (Caminho A × Caminho B), modelo da planilha do usuário "Simples Nacional na
  * Reforma Tributária 2027", aba "Simples × Regime Regular".
  *
- * FATIA 2 (motor): a UI atual (SimuladorSimplesRegular.tsx + os tipos/consts
- * que SimplesReformaConteudo consome) segue no contrato LEGADO v0.0.582 até a
- * fatia 3 — este arquivo reexporta o legado e acrescenta o modelo novo
- * (calcularCaminhosArt22a). A fatia 3 troca a UI para o novo modelo e remove o
- * legado.
+ * FATIA 3 (UI): SimuladorSimplesRegular.tsx e SimplesReformaConteudo.tsx já
+ * consomem ESTE contrato (calcularCaminhosArt22a) — o adapter legado
+ * (simplesReformaSimuladorLegado.ts) foi removido junto com a fatia.
  *
  * Modelo (planilha, aba "Simples × Regime Regular"):
  *  - Caminho A (option pela permanência integral): DAS cheio com CBS/IBS por
@@ -26,31 +24,37 @@
  * R$ 2.592,78.
  */
 
-// Contrato legado (UI atual) — reexportado até a fatia 3.
-export {
-  ALIQUOTA_REFERENCIA_PADRAO,
-  AVISO_APOIO_DECISAO,
-  FONTES_LEGADO,
-  MARCA_SECUNDARIO,
-  PCT_PARTILHA_PADRAO,
-  calcularSimuladorSimplesRegularLegado as calcularSimuladorSimplesRegular,
-  localizarContexto,
-  partilhaCbsIbsPct,
-} from '@/lib/simplesReformaSimuladorLegado'
-export type {
-  CustoAdicionalRegular,
-  EntradaSimulador,
-  LadoSimples,
-  LinhaMemoriaSimulador,
-  MarcaSimulador,
-  PerfilClientes,
-  ResultadoLado,
-  ResultadoSimulador,
-} from '@/lib/simplesReformaSimuladorLegado'
+import type { LinhaMemoria, MarcaVerificacao, TabelaAnexo, TabelaFaixa } from '@/lib/simplesReforma'
 
-import { localizarContexto } from '@/lib/simplesReformaSimuladorLegado'
-import type { LinhaMemoria, TabelaAnexo, TabelaFaixa } from '@/lib/simplesReforma'
-import type { MarcaSimulador } from '@/lib/simplesReformaSimuladorLegado'
+/** Marcas de confiança do simulador (3 níveis, padrão Radar/Legislação). */
+export type MarcaSimulador = MarcaVerificacao | 'SECUNDÁRIO'
+
+/** Linha da memória do simulador — mesma forma da memória da calculadora DAS. */
+export type LinhaMemoriaSimulador = Omit<LinhaMemoria, 'marca'> & { marca: MarcaSimulador }
+
+interface ContextoAnexo {
+  faixa: TabelaFaixa
+  numeroFaixa: number
+  aliquotaEfetivaPct: number
+}
+
+/** Localiza a faixa do anexo pela RBT12 e calcula a alíquota efetiva (art. 18). */
+export function localizarContexto(
+  anexoDef: TabelaAnexo,
+  faixas: TabelaFaixa[],
+  rbt12: number,
+): ContextoAnexo | undefined {
+  const faixa = faixas.find(
+    (f) => rbt12 > (f.rbt12_inicial ?? -1) && rbt12 <= (f.rbt12_final ?? Infinity),
+  )
+  if (!faixa) return undefined
+  const numeroFaixa = faixa.faixa ?? faixas.indexOf(faixa) + 1
+  const efetiva = Math.max(
+    0,
+    ((rbt12 * (faixa.aliquota_nominal / 100) - (faixa.parcela_a_deduzir ?? 0)) / rbt12) * 100,
+  )
+  return { faixa, numeroFaixa, aliquotaEfetivaPct: Math.round(efetiva * 100) / 100 }
+}
 
 // ---------------------------------------------------------------------------
 // Fontes legais do modelo novo
@@ -75,6 +79,12 @@ export const FONTES_ART22A = {
 export const ALIQUOTA_REFERENCIA_B = 10.5
 /** Percentual padrão de vendas B2B (planilha). */
 export const PCT_B2B_PADRAO = 40
+
+/**
+ * Aviso obrigatório no topo do comparativo — texto pedido pelo usuário.
+ */
+export const AVISO_APOIO_DECISAO =
+  'SIMULAÇÃO DE APOIO À DECISÃO, NÃO É RECOMENDAÇÃO. A opção do art. 22-A é irretratável no semestre. Estimativa de carga federal — não considera ICMS-ST, tributos monofásicos, reduções específicas por produto nem mudança de preço; as alíquotas de referência de CBS/IBS ainda serão fixadas pelo Senado (LC 214/2025, art. 349).'
 
 export interface EntradaCaminhos {
   anexo: TabelaAnexo | undefined
@@ -102,7 +112,7 @@ export interface CaminhoResultado {
   /** Crédito extra de CBS/IBS que o cliente B2B recebe neste caminho (R$/mês). */
   creditoExtraClienteB2b: number
   /** Memória de cálculo própria do caminho. */
-  memoria: LinhaMemoria[]
+  memoria: LinhaMemoriaSimulador[]
 }
 
 export interface ResultadoCaminhos {
@@ -132,7 +142,10 @@ const fmtPct = (v: number) =>
 const r2 = (v: number) => Math.round(v * 100) / 100
 
 /** Registra uma linha da memória com numeração sequencial. */
-function registrar(memoria: LinhaMemoria[], linha: Omit<LinhaMemoria, 'ordem'>): void {
+function registrar(
+  memoria: LinhaMemoriaSimulador[],
+  linha: Omit<LinhaMemoriaSimulador, 'ordem'>,
+): void {
   memoria.push({ ...linha, ordem: memoria.length + 1 })
 }
 
