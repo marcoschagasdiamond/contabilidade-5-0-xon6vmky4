@@ -10,7 +10,7 @@
  * apoiado em extrairXmlsDeZip (src/lib/zipReader.ts) — sem dependências.
  */
 import type { CasoReforma, TipoImpacto } from '@/types/casoReforma'
-import { extrairXmlsDeZip } from '@/lib/zipReader'
+import { extrairAbasXlsx } from '@/lib/xlsxSheets'
 
 export interface LinhaRejeitada {
   linha: number
@@ -279,101 +279,36 @@ function detectarSeparador(texto: string): string {
 /* Parser XLSX mínimo (.xlsx = ZIP de XMLs; sem dependências)          */
 /* ------------------------------------------------------------------ */
 
-function decodificarEntidadesXml(s: string): string {
-  return s
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-}
-
-/** Extrai as strings compartilhadas (células do tipo t="s") do sharedStrings.xml. */
-function parseSharedStrings(xml: string): string[] {
-  const saida: string[] = []
-  const reSi = /<si[^>]*>([\s\S]*?)<\/si>/g
-  let m: RegExpExecArray | null
-  while ((m = reSi.exec(xml))) {
-    const textos = [...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1])
-    saida.push(decodificarEntidadesXml(textos.join('')))
-  }
-  return saida
-}
-
-/** "C7" → 2 (índice 0-based da coluna). */
-function indiceColunaDoRef(ref: string): number {
-  const letras = ref.match(/^[A-Z]+/)?.[0] || 'A'
-  let n = 0
-  for (const ch of letras) n = n * 26 + (ch.charCodeAt(0) - 64)
-  return n - 1
-}
-
-/** Converte as células de uma <row> em array de valores por posição. */
-function valoresDaLinha(xmlLinha: string, shared: string[]): string[] {
-  const celulas: string[] = []
-  const reCelula = /<c\s([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g
-  let mc: RegExpExecArray | null
-  while ((mc = reCelula.exec(xmlLinha))) {
-    const attrs = mc[1] || ''
-    const conteudo = mc[2] || ''
-    const ref = attrs.match(/r="([^"]+)"/)?.[1] || ''
-    const tipo = attrs.match(/t="([^"]+)"/)?.[1] || ''
-    let valor = ''
-    if (tipo === 'inlineStr') {
-      valor = [...conteudo.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)]
-        .map((t) => decodificarEntidadesXml(t[1]))
-        .join('')
-    } else {
-      const v = conteudo.match(/<v[^>]*>([\s\S]*?)<\/v>/)?.[1] ?? ''
-      valor = tipo === 's' ? (shared[Number(v)] ?? '') : decodificarEntidadesXml(v)
-    }
-    const idx = ref ? indiceColunaDoRef(ref) : celulas.length
-    celulas[idx] = valor
-  }
-  // preenche buracos (células vazias puladas) com ''
-  return celulas.map((v) => v ?? '')
-}
-
 /**
  * Lê a primeira planilha de um .xlsx e devolve linhas como objetos
  * cabeçalho → valor (mesmo formato do parseCsv). Erro claro quando o
  * arquivo não é um XLSX válido.
+ *
+ * A extração (ZIP, sharedStrings, mapa de abas do workbook.xml) vive em
+ * src/lib/xlsxSheets.ts — compartilhada com o comparativo Simples × Regular
+ * da planilha "Simples Nacional na Reforma Tributária 2027", cuja aba de
+ * interesse não é a primeira do livro.
  */
 export async function parseXlsxMinimo(file: File): Promise<Array<Record<string, unknown>>> {
   const buffer = await file.arrayBuffer()
-  let xmls
+  let abas
   try {
-    xmls = await extrairXmlsDeZip(buffer)
+    abas = await extrairAbasXlsx(buffer)
   } catch (err) {
     throw new Error(
       err instanceof Error ? `Arquivo .xlsx ilegível: ${err.message}` : 'Arquivo .xlsx ilegível.',
     )
   }
-
-  const sharedXml = xmls.find((e) => e.nome.toLowerCase().endsWith('sharedstrings.xml'))
-  const shared = sharedXml ? parseSharedStrings(sharedXml.texto) : []
-
-  const sheetXml =
-    xmls.find((e) => /worksheets\/sheet1\.xml$/i.test(e.nome)) ||
-    xmls.find((e) => /worksheets\/.*\.xml$/i.test(e.nome))
-  if (!sheetXml) {
+  if (abas.length === 0) {
     throw new Error('O .xlsx não contém planilhas legíveis (xl/worksheets).')
   }
 
-  const linhas: string[][] = []
-  const reLinha = /<row[^>]*>([\s\S]*?)<\/row>/g
-  let m: RegExpExecArray | null
-  while ((m = reLinha.exec(sheetXml.texto))) {
-    linhas.push(valoresDaLinha(m[1], shared))
-  }
-  if (linhas.length === 0) return []
-
-  const cabecalho = linhas[0].map(normalizarCabecalho)
-  return linhas.slice(1).map((vals) => {
+  const aba = abas[0]
+  const cabecalho = aba.linhas[0] ?? []
+  return aba.linhas.slice(1).map((vals) => {
     const obj: Record<string, unknown> = {}
-    cabecalho.forEach((h, i) => {
+    cabecalho.forEach((bruto, i) => {
+      const h = normalizarCabecalho(bruto)
       if (h) obj[h] = vals[i] ?? ''
     })
     return obj
