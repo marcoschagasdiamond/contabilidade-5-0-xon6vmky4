@@ -1,135 +1,282 @@
 /**
- * Seção de prazos e janelas de opção — Simples na Reforma 2027 (Parte 2).
+ * Tabela viva de prazos do Simples na Reforma 2027 (Parte 2) — Fatia 1.
  *
- * Cards expansíveis com as datas centrais da decisão (janela de opção
- * setembro–março, cancelamento, vigência das regras), cada uma com marca de
- * confiança no padrão Radar/Legislação: CONFIRMADO / SECUNDÁRIO / VALIDAR.
- * Conteúdo estático e institucional (datas de norma), sem back-end.
+ * Substitui os 4 cards hardcoded: os 14 prazos (2026–2028) vêm da coleção
+ * `prazos_simples_reforma` (migração 0117) via listarPrazos(), com marca de
+ * confiança, base legal, link da fonte e status de vencimento computado por
+ * statusVencimento(). Sem sessão (catálogo exige login, padrão do projeto) ou
+ * com falha de rede, mostra aviso e nada de conteúdo de mentira.
+ *
+ * Mesmo espírito visual da tabela do usuário: colunas Prazo / Quando / O que
+ * vale / Base / Marca / Fonte. Mobile: colunas viram blocos empilhados por
+ * prazo (grid de cards) — sem scroll horizontal.
  */
 
-import { useState } from 'react'
-import { CalendarClock, ChevronDown } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CalendarClock, ExternalLink, AlertTriangle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  listarPrazos,
+  statusVencimento,
+  type MarcaPrazo,
+  type PrazoSimplesReforma,
+  type StatusVencimentoInfo,
+} from '@/services/prazosSimplesReforma'
 
-type MarcaPrazo = 'CONFIRMADO' | 'SECUNDÁRIO' | 'VALIDAR'
-
-interface PrazoItem {
-  titulo: string
-  descricao: string
-  marca: MarcaPrazo
-  fonteLegal: string
-  observacao?: string
+const ROTULO_MARCA: Record<MarcaPrazo, string> = {
+  confirmado: 'CONFIRMADO',
+  validar: 'VALIDAR',
+  secundario: 'SECUNDÁRIO',
 }
 
-const PRAZOS: PrazoItem[] = [
-  {
-    titulo: 'Vigência das regras de 2027–2028',
-    descricao:
-      'As novas tabelas e a partilha do DAS (CBS 15,33% e IBS 0,17%) valem para os anos-calendário de 2027 e 2028. A partir de 2029 o ISS sai integralmente do Simples e a tabela volta a ser redefinida.',
-    marca: 'CONFIRMADO',
-    fonteLegal: 'Res. CGSN 196/2026; art. 36 da LC 214/2025',
-  },
-  {
-    titulo: 'Janela de opção pelo art. 22-A (CBS/IBS por fora)',
-    descricao:
-      'A opção pela apuração por fora das parcelas de CBS/IBS é feita na janela anual do Simples: setembro a março, valendo a partir do ano seguinte (set/2026 → 2027).',
-    marca: 'CONFIRMADO',
-    fonteLegal:
-      'art. 22-A da Res. CGSN 140/2018 (redação Res. CGSN 196/2026); art. 23 da LC 123/2006',
-    observacao:
-      'Confirme no PGDAS-D a rubrica específica da opção de 2026 — o layout de habilitação pode ser publicado em ato complementar da Receita.',
-  },
-  {
-    titulo: 'Cancelamento da opção',
-    descricao:
-      'O cancelamento segue o prazo geral do Simples: até o último dia útil de março, com efeito a partir de 1º de janeiro do ano seguinte.',
-    marca: 'SECUNDÁRIO',
-    fonteLegal: 'art. 23 da LC 123/2006 (prazo geral de opção/desistência)',
-    observacao:
-      'Marque como SECUNDÁRIO porque o ato específico da CGSN pode prever janela própria para desistir do art. 22-A sem esperar o ciclo geral.',
-  },
-  {
-    titulo: 'Saída da empresa de crescer — enquadramento 2027',
-    descricao:
-      'Empresas que estourarem o sublimite ou o teto em 2026 precisam planejar a saída até a janela de setembro–março para trocar de regime a partir de 2027 sem lacuna de recolhimento.',
-    marca: 'VALIDAR',
-    fonteLegal: 'art. 3º da LC 123/2006 (sublimites); LC 214/2025 (transição)',
-    observacao:
-      'A regra de desenquadramento automático x comunicação obrigatória para o ano de 2027 ainda precisa de confirmação em ato específico.',
-  },
-]
-
-function CardPrazo({ prazo }: { prazo: PrazoItem }) {
-  const [aberto, setAberto] = useState(false)
+/** Paleta dos badges de marca — a mesma dos badges de memória de cálculo. */
+function BadgeMarca({ marca }: { marca: MarcaPrazo }) {
+  if (marca === 'confirmado') {
+    return (
+      <Badge className="bg-emerald-100 text-emerald-800 border border-emerald-300 hover:bg-emerald-100">
+        {ROTULO_MARCA[marca]}
+      </Badge>
+    )
+  }
+  if (marca === 'validar') {
+    return (
+      <Badge className="bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-100">
+        {ROTULO_MARCA[marca]}
+      </Badge>
+    )
+  }
   return (
-    <li className="border border-slate-200 rounded-xl bg-white">
-      <button
-        type="button"
-        onClick={() => setAberto((a) => !a)}
-        aria-expanded={aberto}
-        className="w-full flex items-start justify-between gap-3 p-3.5 text-left rounded-xl hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1A365D] transition-colors"
+    <Badge className="bg-yellow-100 text-yellow-800 border border-yellow-300 hover:bg-yellow-100">
+      {ROTULO_MARCA[marca]}
+    </Badge>
+  )
+}
+
+/** Chip do status computado ("Encerra em X dias", "Aberto agora", ...). */
+function ChipStatus({ info }: { info: StatusVencimentoInfo }) {
+  const { status, diasRestantes } = info
+  if (status === 'permanente') return null
+
+  let texto = ''
+  let classe = ''
+  switch (status) {
+    case 'aberto':
+      texto = diasRestantes === undefined ? 'Aberto agora' : `Encerra em ${diasRestantes} dias`
+      classe = 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      break
+    case 'proximidade':
+      texto = diasRestantes === 0 ? 'É hoje' : `Vence em ${diasRestantes} dias`
+      classe = 'bg-amber-50 text-amber-700 border-amber-200'
+      break
+    case 'futuro':
+      texto = `Começa em ${diasRestantes} dias`
+      classe = 'bg-sky-50 text-sky-700 border-sky-200'
+      break
+    case 'agendado':
+      texto = 'Agendado'
+      classe = 'bg-slate-100 text-slate-600 border-slate-200'
+      break
+    case 'encerrado':
+      texto = 'Encerrado'
+      classe = 'bg-slate-100 text-slate-500 border-slate-200'
+      break
+  }
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${classe}`}
+    >
+      {texto}
+    </span>
+  )
+}
+
+/** Links da fonte: "Fonte" + "cópia" quando houver fonte_url_extra. */
+function LinksFonte({ prazo }: { prazo: PrazoSimplesReforma }) {
+  return (
+    <span className="text-[11px] leading-relaxed">
+      <a
+        href={prazo.fonte_url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-semibold text-[#1A365D] underline decoration-[#1A365D]/30 underline-offset-2 hover:decoration-[#1A365D]"
       >
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-bold text-[#07132B]">{prazo.titulo}</span>
-            {prazo.marca === 'CONFIRMADO' && (
-              <Badge className="bg-emerald-100 text-emerald-800 border border-emerald-300 hover:bg-emerald-100">
-                CONFIRMADO
-              </Badge>
-            )}
-            {prazo.marca === 'SECUNDÁRIO' && (
-              <Badge className="bg-sky-100 text-sky-800 border border-sky-300 hover:bg-sky-100">
-                SECUNDÁRIO
-              </Badge>
-            )}
-            {prazo.marca === 'VALIDAR' && (
-              <Badge className="bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-100">
-                VALIDAR
-              </Badge>
-            )}
-          </div>
-          <p className="text-xs text-slate-600 mt-1 leading-relaxed">{prazo.descricao}</p>
-        </div>
-        <ChevronDown
-          className={`w-4 h-4 text-slate-400 shrink-0 motion-safe:transition-transform ${aberto ? 'rotate-180' : ''}`}
-          aria-hidden="true"
-        />
-      </button>
-      {aberto && (
-        <div className="px-3.5 pb-3.5 space-y-2 border-t border-slate-100 pt-2.5">
-          {prazo.observacao && (
-            <p className="text-xs text-amber-700 leading-relaxed">{prazo.observacao}</p>
-          )}
-          <p className="text-[11px] text-slate-500 font-semibold">
-            Fonte legal: {prazo.fonteLegal}
-          </p>
-        </div>
+        Fonte
+        <ExternalLink className="ml-0.5 inline w-3 h-3 align-[-1px]" aria-hidden="true" />
+        <span className="sr-only"> (abre em nova aba)</span>
+      </a>
+      <span className="text-slate-400"> · {prazo.fonte_descricao}</span>
+      {prazo.fonte_url_extra && (
+        <>
+          {' '}
+          <a
+            href={prazo.fonte_url_extra}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-[#1A365D] underline decoration-[#1A365D]/30 underline-offset-2 hover:decoration-[#1A365D]"
+          >
+            cópia
+            <ExternalLink className="ml-0.5 inline w-3 h-3 align-[-1px]" aria-hidden="true" />
+            <span className="sr-only"> (abre em nova aba)</span>
+          </a>
+        </>
       )}
+    </span>
+  )
+}
+
+const CABECALHOS = ['Prazo', 'Quando', 'O que vale', 'Base', 'Marca', 'Fonte']
+
+function LinhaPrazo({ prazo }: { prazo: PrazoSimplesReforma }) {
+  const info = statusVencimento(prazo)
+  return (
+    <tr className="border-t border-slate-200 align-top hover:bg-slate-50/60">
+      <th
+        scope="row"
+        className="px-3 py-2.5 text-left text-xs font-bold text-[#07132B] max-w-[220px]"
+      >
+        {prazo.titulo}
+      </th>
+      <td className="px-3 py-2.5 text-xs text-slate-600">
+        <p>{prazo.quando_texto}</p>
+        <div className="mt-1">
+          <ChipStatus info={info} />
+        </div>
+      </td>
+      <td className="px-3 py-2.5 text-xs text-slate-600 leading-relaxed min-w-[180px]">
+        {prazo.o_que_vale}
+      </td>
+      <td className="px-3 py-2.5 text-xs text-slate-600 max-w-[160px]">{prazo.base_legal}</td>
+      <td className="px-3 py-2.5">
+        <BadgeMarca marca={prazo.marca} />
+      </td>
+      <td className="px-3 py-2.5">
+        <LinksFonte prazo={prazo} />
+      </td>
+    </tr>
+  )
+}
+
+/** Bloco empilhado de um prazo (mobile: a tabela vira cards). */
+function CardPrazoMobile({ prazo }: { prazo: PrazoSimplesReforma }) {
+  const info = statusVencimento(prazo)
+  return (
+    <li className="border border-slate-200 rounded-xl bg-white p-3.5 space-y-2">
+      <div className="flex items-start justify-between gap-2 flex-wrap">
+        <span className="text-xs font-bold text-[#07132B]">{prazo.titulo}</span>
+        <BadgeMarca marca={prazo.marca} />
+      </div>
+      <div className="flex items-center gap-2 flex-wrap">
+        <p className="text-xs text-slate-600">{prazo.quando_texto}</p>
+        <ChipStatus info={info} />
+      </div>
+      <p className="text-xs text-slate-600 leading-relaxed">{prazo.o_que_vale}</p>
+      <p className="text-[11px] text-slate-500">
+        <span className="font-semibold">Base:</span> {prazo.base_legal}
+      </p>
+      <LinksFonte prazo={prazo} />
     </li>
   )
 }
 
 export default function PrazosOpcaoSimples() {
+  const [prazos, setPrazos] = useState<PrazoSimplesReforma[]>([])
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState(false)
+
+  useEffect(() => {
+    let cancelado = false
+    setCarregando(true)
+    setErro(false)
+    listarPrazos()
+      .then((lista) => {
+        if (cancelado) return
+        setPrazos(lista)
+        setErro(lista.length === 0)
+      })
+      .catch(() => {
+        if (!cancelado) setErro(true)
+      })
+      .finally(() => {
+        if (!cancelado) setCarregando(false)
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [])
+
   return (
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-base font-bold text-[#07132B] flex items-center gap-2">
           <CalendarClock className="w-4 h-4 text-[#D4AF37]" aria-hidden="true" />
-          Prazos e janelas de opção
+          Prazos do Simples Nacional na transição de CBS e IBS (2026 a 2028)
         </CardTitle>
         <p className="text-xs text-slate-500">
-          Datas que definem quando a decisão vale — toque na linha para ver observação e fonte
-          legal. Marcas de confiança: CONFIRMADO (texto expresso da norma) · SECUNDÁRIO (deduzido do
-          regime geral) · VALIDAR (confirmar em ato complementar).
+          Janelas de opção pelo regime regular de CBS e IBS e outros prazos ligados à transição.
+          Cada linha traz fonte e marca de confiança: CONFIRMADO (texto expresso da norma) ·
+          SECUNDÁRIO (fonte secundária) · VALIDAR (confirmar antes de usar).
         </p>
       </CardHeader>
       <CardContent>
-        <ol className="space-y-2" aria-label="Prazos e janelas de opção">
-          {PRAZOS.map((p) => (
-            <CardPrazo key={p.titulo} prazo={p} />
-          ))}
-        </ol>
+        {carregando && (
+          <p className="text-xs text-slate-500 py-4" role="status">
+            Carregando prazos…
+          </p>
+        )}
+
+        {!carregando && erro && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+            <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" aria-hidden="true" />
+            <p className="text-xs text-amber-800 leading-relaxed">
+              Não foi possível carregar os prazos. Entre com sua conta para ver a tabela — e
+              recarregue a página após o login se ela vier vazia.
+            </p>
+          </div>
+        )}
+
+        {!carregando && !erro && prazos.length > 0 && (
+          <>
+            {/* Desktop: tabela de verdade */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full border-collapse text-xs">
+                <caption className="sr-only">
+                  Prazos do Simples Nacional na transição de CBS e IBS, 2026 a 2028
+                </caption>
+                <thead>
+                  <tr className="bg-[#F5F0E1]">
+                    {CABECALHOS.map((h) => (
+                      <th
+                        key={h}
+                        scope="col"
+                        className="px-3 py-2 text-left text-[11px] font-bold text-[#07132B] uppercase tracking-wide"
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {prazos.map((p) => (
+                    <LinhaPrazo key={p.id} prazo={p} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile: blocos empilhados por prazo */}
+            <ul className="md:hidden space-y-2" aria-label="Prazos e janelas de opção">
+              {prazos.map((p) => (
+                <CardPrazoMobile key={p.id} prazo={p} />
+              ))}
+            </ul>
+          </>
+        )}
+
+        <p className="text-[11px] text-slate-500 mt-3">
+          Datas conferidas em 15/12/2026. Confirme sempre no Portal do Simples Nacional: o CGSN pode
+          prorrogar prazos.
+        </p>
       </CardContent>
     </Card>
   )

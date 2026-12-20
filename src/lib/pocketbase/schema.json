@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T22:07:18.647Z",
+  "generatedAt": "2026-12-20T22:45:11.425Z",
   "collections": [
     {
       "name": "users",
@@ -4660,6 +4660,110 @@
       "indexes": [
         "CREATE UNIQUE INDEX idx_simples_reforma_faixas_anexo_faixa ON simples_reforma_faixas (anexo, faixa)",
         "CREATE INDEX idx_simples_reforma_faixas_anexo ON simples_reforma_faixas (anexo)"
+      ]
+    },
+    {
+      "name": "prazos_simples_reforma",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "update": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')"
+      },
+      "fields": [
+        {
+          "name": "ordem",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["janela", "evento"]
+        },
+        {
+          "name": "quando_inicio",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "quando_fim",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "quando_texto",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "o_que_vale",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "base_legal",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "marca",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["confirmado", "validar", "secundario"]
+        },
+        {
+          "name": "fonte_url",
+          "type": "url",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "fonte_url_extra",
+          "type": "url",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "fonte_descricao",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_prazos_simples_reforma_ordem ON prazos_simples_reforma (ordem)"
       ]
     }
   ]
