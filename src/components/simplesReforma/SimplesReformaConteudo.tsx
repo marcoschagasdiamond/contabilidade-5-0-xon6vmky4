@@ -121,12 +121,12 @@ function LinhaMemoriaExpansivel({ linha }: { linha: LinhaMemoria }) {
           </div>
           <p className="text-xs text-slate-600 mt-1 leading-relaxed">{linha.descricao}</p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {linha.valor && (
-            <span className="text-sm font-mono font-bold text-[#1A365D] whitespace-nowrap">
-              {linha.valor}
-            </span>
-          )}
+        <div
+          className={`flex items-center gap-2 ${
+            linha.valor?.includes(' · ') ? 'min-w-0' : 'shrink-0'
+          }`}
+        >
+          {linha.valor && <ValorLinhaMemoria valor={linha.valor} />}
           <ChevronDown
             className={`w-4 h-4 text-slate-400 motion-safe:transition-transform ${aberto ? 'rotate-180' : ''}`}
             aria-hidden="true"
@@ -149,6 +149,33 @@ function LinhaMemoriaExpansivel({ linha }: { linha: LinhaMemoria }) {
         </div>
       )}
     </li>
+  )
+}
+
+/**
+ * Valor de uma linha da memória. Lista de partilha (etapa 7, trechos unidos
+ * por " · ") renderiza como chips que quebram linha dentro da célula — um
+ * span com nowrap nessa string longa estourava o card. Valores simples
+ * continuam numa linha só, como antes.
+ */
+function ValorLinhaMemoria({ valor }: { valor: string }) {
+  if (!valor.includes(' · ')) {
+    return (
+      <span className="text-sm font-mono font-bold text-[#1A365D] whitespace-nowrap">{valor}</span>
+    )
+  }
+  const pedacos = valor.split(' · ')
+  return (
+    <span className="flex flex-wrap justify-end gap-1 min-w-0">
+      {pedacos.map((pedaco, i) => (
+        <span
+          key={i}
+          className="text-[11px] font-mono font-bold text-[#1A365D] bg-slate-100 border border-slate-200 rounded-md px-1.5 py-0.5 whitespace-nowrap"
+        >
+          {pedaco}
+        </span>
+      ))}
+    </span>
   )
 }
 
