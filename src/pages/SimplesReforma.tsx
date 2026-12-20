@@ -40,6 +40,8 @@ import {
   type TabelaFaixa,
 } from '@/lib/simplesReforma'
 import { carregarTabelasSimplesReforma } from '@/services/simplesReforma'
+import SimuladorSimplesRegular from '@/components/simplesReforma/SimuladorSimplesRegular'
+import PrazosOpcaoSimples from '@/components/simplesReforma/PrazosOpcaoSimples'
 
 const BRL = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const PCT = (v: number) =>
@@ -563,6 +565,19 @@ export default function SimplesReforma() {
               </>
             )}
           </div>
+        </div>
+
+        {/* PARTE 2 — Simulador Simples × Regime Regular + prazos (não altera a calculadora acima) */}
+        <div className="mt-10 space-y-6">
+          <div className="flex items-center gap-3">
+            <span className="h-px flex-1 bg-[#D4AF37]/40" aria-hidden="true" />
+            <span className="text-xs font-bold uppercase tracking-wider text-[#07132B] bg-[#D4AF37]/20 px-3 py-1 rounded-md border border-[#D4AF37]/30">
+              Simulador e prazos
+            </span>
+            <span className="h-px flex-1 bg-[#D4AF37]/40" aria-hidden="true" />
+          </div>
+          <SimuladorSimplesRegular anexos={anexos} faixas={faixas} />
+          <PrazosOpcaoSimples />
         </div>
       </div>
     </div>
