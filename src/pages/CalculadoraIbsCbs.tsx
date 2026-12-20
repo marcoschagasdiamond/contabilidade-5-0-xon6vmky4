@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { CalculadoraProvider, useCalculadoraIbsCbs } from '@/context/CalculadoraIbsCbsContext'
 import { DiamondHeader, DiamondFooterCTA } from '@/components/reforma/DiamondLayout'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import {
   Coins,
   Calendar,
   LayoutDashboard,
+  Landmark,
   ShieldAlert,
   ArrowRight,
   Info,
@@ -59,6 +60,7 @@ import Modulo4SimuladorCreditos from '@/components/calculadora/Modulo4SimuladorC
 import Modulo5TransicaoCronograma from '@/components/calculadora/Modulo5TransicaoCronograma'
 import Modulo6Dashboard from '@/components/calculadora/Modulo6Dashboard'
 import ModuloDesoneracao from '@/components/calculadora/ModuloDesoneracao'
+import { useIrParaSimplesReforma } from '@/components/calculadora/useIrParaSimplesReforma'
 
 type ModuloId =
   | 'modulo1'
@@ -68,6 +70,7 @@ type ModuloId =
   | 'modulo5'
   | 'modulo6'
   | 'desoneracao'
+  | 'simples-reforma'
 
 interface NavItem {
   id: ModuloId
@@ -127,6 +130,13 @@ const MODULOS_NAV: NavItem[] = [
     subtitulo: 'Folha (CPRB) & Exportação',
     icon: Sparkles,
   },
+  {
+    id: 'simples-reforma',
+    numero: '§',
+    titulo: 'Simples na Reforma',
+    subtitulo: 'DAS 2027 e Simples × Regular',
+    icon: Landmark,
+  },
 ]
 
 function CalculadoraConteudo() {
@@ -144,6 +154,7 @@ function CalculadoraConteudo() {
   const { user, isPremium, podeSimular, simulacoesUsadas, simulacoesRestantes } = useAuth()
   const { clienteAtivo } = useClienteAtivo()
   const { toast } = useToast()
+  const irParaSimplesReforma = useIrParaSimplesReforma()
 
   // Estados de simulações
   const [modalSalvarAberto, setModalSalvarAberto] = useState(false)
@@ -722,13 +733,16 @@ function CalculadoraConteudo() {
             <nav className="space-y-1.5 flex flex-col">
               {MODULOS_NAV.map((item) => {
                 const Icon = item.icon
+                const isLinkSimples = item.id === 'simples-reforma'
                 const isActive = moduloAtivo === item.id
 
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setModuloAtivo(item.id)}
+                    onClick={() =>
+                      isLinkSimples ? irParaSimplesReforma() : setModuloAtivo(item.id)
+                    }
                     className={`w-full text-left p-3 rounded-xl transition-all flex items-start gap-3 group ${
                       isActive
                         ? 'bg-[#07132B] text-white shadow-md'
