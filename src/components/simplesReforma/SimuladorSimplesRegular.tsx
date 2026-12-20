@@ -225,15 +225,29 @@ function LadoComparativo({
 export interface SimuladorSimplesRegularProps {
   anexos: TabelaAnexo[]
   faixas: TabelaFaixa[]
+  /** Pré-preenchimento (atalho da Calculadora IBS/CBS): receita bruta anual. */
+  receitaAnualInicial?: string
+  /** Pré-preenchimento: folha de pagamento dos últimos 12 meses. */
+  folha12Inicial?: string
+  /** Pré-preenchimento: regime regular de comparação ('lucro_presumido' | 'lucro_real'). */
+  regimeRegularInicial?: CustoAdicionalRegular
 }
 
-export default function SimuladorSimplesRegular({ anexos, faixas }: SimuladorSimplesRegularProps) {
-  const [receitaAnual, setReceitaAnual] = useState('1200000')
+export default function SimuladorSimplesRegular({
+  anexos,
+  faixas,
+  receitaAnualInicial,
+  folha12Inicial,
+  regimeRegularInicial,
+}: SimuladorSimplesRegularProps) {
+  const [receitaAnual, setReceitaAnual] = useState(receitaAnualInicial ?? '1200000')
   const [segmento, setSegmento] = useState('comercio')
   const [anexoManual, setAnexoManual] = useState<string | null>(null)
-  const [folha12, setFolha12] = useState('120000')
+  const [folha12, setFolha12] = useState(folha12Inicial ?? '120000')
   const [perfilClientes, setPerfilClientes] = useState<PerfilClientes>('misto')
-  const [custoAdicional, setCustoAdicional] = useState<CustoAdicionalRegular>('lucro_presumido')
+  const [custoAdicional, setCustoAdicional] = useState<CustoAdicionalRegular>(
+    regimeRegularInicial ?? 'lucro_presumido',
+  )
 
   const numero = (s: string) => Number(String(s).replace(/\./g, '').replace(',', '.')) || 0
 

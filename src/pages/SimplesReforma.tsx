@@ -42,6 +42,7 @@ import {
 import { carregarTabelasSimplesReforma } from '@/services/simplesReforma'
 import SimuladorSimplesRegular from '@/components/simplesReforma/SimuladorSimplesRegular'
 import PrazosOpcaoSimples from '@/components/simplesReforma/PrazosOpcaoSimples'
+import { lerPrefillSimplesReforma, segmentoDoTipoAtividade } from '@/lib/simplesReformaPrefill'
 
 const BRL = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const PCT = (v: number) =>
@@ -168,11 +169,35 @@ export default function SimplesReforma() {
   const [carregando, setCarregando] = useState(true)
   const [erroCarregamento, setErroCarregamento] = useState<string | null>(null)
 
-  const [segmento, setSegmento] = useState('comercio')
+  // Pré-preenchimento vindo da Calculadora IBS/CBS (atalho "Está no Simples?"):
+  // lê o rascunho em localStorage na montagem (padrão contabilidade50_*). Sem
+  // rascunho (acesso direto pela URL), mantém os valores padrão de sempre.
+  const prefill = useMemo(() => lerPrefillSimplesReforma(), [])
+  const fatPrefill = Math.max(0, prefill?.faturamento12m ?? 0)
+
+  const [segmento, setSegmento] = useState(() => {
+    const seg = segmentoDoTipoAtividade(prefill?.tipoAtividade)
+    return seg ?? 'comercio'
+  })
   const [anexoManual, setAnexoManual] = useState<string | null>(null)
-  const [rbt12, setRbt12] = useState('300000')
-  const [receitaMes, setReceitaMes] = useState('25000')
-  const [folha12, setFolha12] = useState('90000')
+  const [rbt12, setRbt12] = useState(() =>
+    fatPrefill > 0 ? String(Math.round(fatPrefill)) : '300000',
+  )
+  const [receitaMes, setReceitaMes] = useState(() =>
+    fatPrefill > 0 ? String(Math.round(fatPrefill / 12)) : '25000',
+  )
+  const [folha12, setFolha12] = useState(() =>
+    fatPrefill > 0 ? String(Math.round(Math.max(0, prefill?.folha12m ?? 0))) : '90000',
+  )
+
+  // Regime da sessão da Calculadora (para o simulador Simples × Regular):
+  // 'Lucro Presumido' → compara com Lucro Presumido; qualquer outro → Lucro Real.
+  const regimeRegularPrefill =
+    prefill?.regime === 'Simples Nacional'
+      ? 'lucro_presumido'
+      : prefill?.regime === 'Lucro Real'
+        ? 'lucro_real'
+        : 'lucro_presumido'
 
   useEffect(() => {
     let cancelado = false
@@ -576,7 +601,15 @@ export default function SimplesReforma() {
             </span>
             <span className="h-px flex-1 bg-[#D4AF37]/40" aria-hidden="true" />
           </div>
-          <SimuladorSimplesRegular anexos={anexos} faixas={faixas} />
+          <SimuladorSimplesRegular
+            anexos={anexos}
+            faixas={faixas}
+            receitaAnualInicial={fatPrefill > 0 ? String(Math.round(fatPrefill)) : undefined}
+            folha12Inicial={
+              fatPrefill > 0 ? String(Math.round(Math.max(0, prefill?.folha12m ?? 0))) : undefined
+            }
+            regimeRegularInicial={regimeRegularPrefill}
+          />
           <PrazosOpcaoSimples />
         </div>
       </div>

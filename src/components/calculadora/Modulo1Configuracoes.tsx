@@ -11,7 +11,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Sliders, RotateCcw, Info, CheckCircle2, ShieldCheck, Zap, HelpCircle } from 'lucide-react'
+import {
+  Sliders,
+  RotateCcw,
+  Info,
+  CheckCircle2,
+  ShieldCheck,
+  Zap,
+  HelpCircle,
+  Calculator,
+  ArrowRight,
+} from 'lucide-react'
 import { BadgeOrigemPropagada } from '@/components/calculadora/BadgeOrigemPropagada'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -51,6 +61,7 @@ import {
 } from '@/components/calculadora/ModalImportarFaturamento'
 import { SecaoComposicaoItensNcm } from '@/components/calculadora/SecaoComposicaoItensNcm'
 import { SecaoAjusteAliquotaSimplesMedia } from '@/components/calculadora/SecaoAjusteAliquotaSimplesMedia'
+import { gravarPrefillSimplesReforma, segmentoDoTipoAtividade } from '@/lib/simplesReformaPrefill'
 
 import {
   PainelProximosPassosCalculadora,
@@ -67,8 +78,14 @@ export default function Modulo1Configuracoes({
   onNavegarModulo,
   avisoNotasFiscais,
 }: Modulo1ConfiguracoesProps = {}) {
-  const { config, updateConfig, resetConfig, aplicarAnoTransicao, aplicarPresetSetor } =
-    useCalculadoraIbsCbs()
+  const {
+    config,
+    updateConfig,
+    resetConfig,
+    aplicarAnoTransicao,
+    aplicarPresetSetor,
+    folhaPagamentoMensal,
+  } = useCalculadoraIbsCbs()
   const {
     clienteAtivo,
     clienteAtivoId,
@@ -105,6 +122,21 @@ export default function Modulo1Configuracoes({
     if (!isNaN(parsed)) {
       updateConfig({ [field]: parsed })
     }
+  }
+
+  // Atalho "Simples na Reforma 2027": grava o rascunho da sessão da Calculadora
+  // (faturamento 12m, folha 12m, regime, tipo de atividade) em localStorage —
+  // mesmo padrão de chave do pré-preenchimento do onboarding — e navega para
+  // /simples-reforma, que lê o rascunho na montagem. Só entrada de dados:
+  // não altera nenhum cálculo.
+  const irParaSimplesReforma = () => {
+    gravarPrefillSimplesReforma({
+      faturamento12m: Math.max(0, config.faturamentoMensal ?? 0) * 12,
+      folha12m: Math.max(0, folhaPagamentoMensal ?? 0) * 12,
+      regime: config.regimeAtualEmpresa || '',
+      tipoAtividade: config.tipoAtividade,
+    })
+    navigate('/simples-reforma')
   }
 
   // Validação dos campos essenciais do Módulo 1:
@@ -1341,6 +1373,21 @@ export default function Modulo1Configuracoes({
               Propagação automática ativa
             </span>
           </div>
+
+          {/* Atalho Simples na Reforma 2027 — grava o rascunho da sessão e leva à /simples-reforma */}
+          <button
+            type="button"
+            onClick={irParaSimplesReforma}
+            className="w-full text-left p-3 bg-[#07132B] border border-[#D4AF37]/50 rounded-xl text-xs text-slate-100 flex items-center justify-between gap-2 hover:bg-[#0c1e40] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D4AF37] cursor-pointer"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Calculator className="w-4 h-4 text-[#D4AF37] shrink-0" aria-hidden="true" />
+              <span className="font-semibold leading-snug">
+                Está no Simples? Simule o DAS 2027 e a decisão Simples × Regular
+              </span>
+            </span>
+            <ArrowRight className="w-4 h-4 text-[#D4AF37] shrink-0" aria-hidden="true" />
+          </button>
         </CardContent>
       </Card>
 
