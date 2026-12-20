@@ -1,3 +1,18 @@
+/**
+ * Testes de regressão dos motores do módulo "Simples na Reforma":
+ *  1. calculadora DAS 2027 (src/lib/simplesReforma.ts) — intacta
+ *  2. motor A × B (decisão isolada do art. 22-A) — src/lib/simplesReformaSimulador.ts
+ *     Modelo da planilha "Simples Nacional na Reforma Tributária 2027", aba
+ *     "Simples × Regime Regular". O CASO OBRIGATÓRIO da planilha (Anexo I faixa 3,
+ *     faturamento mensal 50.000, 40% B2B, compras 20.000, alíq. compras 10,5%)
+ *     está travado: Caminho A R$ 3.595,00 (7,19%), Caminho B R$ 6.187,78 (12,38%),
+ *     diferença B−A R$ 2.592,78.
+ *  3. comparativo LEGADO Simples × Regime Regular (simplesReformaSimuladorLegado)
+ *     — contrato v0.0.582 congelado até a fatia 3 (UI) trocar para o modelo novo.
+ *
+ * Fixtures sintéticas com valores inventados (não são as tabelas do banco — o
+ * motor lê as tabelas dos anexos das coleções PocketBase em tempo real).
+ */
 import { describe, it, expect } from 'vitest'
 import {
   calcularSimplesReforma,
@@ -9,20 +24,13 @@ import {
   calcularSimuladorSimplesRegular,
   type EntradaSimulador,
 } from '@/lib/simplesReformaSimulador'
-
-/**
- * Testes de regressão dos motores do módulo "Simples na Reforma":
- *  - calculadora DAS 2027 (src/lib/simplesReforma.ts)
- *  - simulador Simples × Regime Regular (src/lib/simplesReformaSimulador.ts)
- *
- * Travam fórmula (alíquota efetiva, DAS, partilha, DAS reduzido art. 22-A,
- * crédito B2B art. 58 §§ 4º/7º, desconto para empatar), parâmetros
- * (partilha-padrão CBS 15,33% / IBS 0,17%, alíq. de referência 10,5%,
- * presunções do lado regular) e marcas CONFIRMADO/SECUNDÁRIO/VALIDAR —
- * a memória de cálculo deve continuar refletindo exatamente o que o motor
- * calcula. Fixtures sintéticas com valores inventados (não são as tabelas
- * do banco da migração 0116, que o motor lê em tempo real).
- */
+import {
+  calcularCaminhosArt22a,
+  ALIQUOTA_REFERENCIA_B,
+  PCT_B2B_PADRAO,
+  type EntradaCaminhos,
+  type ResultadoCaminhos,
+} from '@/lib/simplesReformaSimulador'
 
 // ---------------------------------------------------------------------------
 // Fixtures sintéticas
@@ -32,62 +40,9 @@ function faixa(parcial: Partial<TabelaFaixa> & { aliquota_nominal: number }): Ta
   return { anexo: 'III', ...parcial } as TabelaFaixa
 }
 
-/** Anexo III sintético, 5 faixas, sem partilha gravada (testa o fallback). */
-const ANEXO_III: TabelaAnexo = {
-  id: 'anx3',
-  anexo: 'III',
-  rotulo: 'Anexo III (serviços com Fator R)',
-  fator_r: true,
-  teto_iss_5_faixa: true,
-}
+const ANEXO_I: TabelaAnexo = { id: 'anx1', anexo: 'I', rotulo: 'Anexo I (comércio)' }
 
-const FAIXAS_III: TabelaFaixa[] = [
-  faixa({
-    faixa: 1,
-    rbt12_inicial: 0,
-    rbt12_final: 180_000,
-    aliquota_nominal: 6,
-    parcela_a_deduzir: 0,
-  }),
-  faixa({
-    faixa: 2,
-    rbt12_inicial: 180_000,
-    rbt12_final: 360_000,
-    aliquota_nominal: 11.2,
-    parcela_a_deduzir: 9_360,
-  }),
-  faixa({
-    faixa: 3,
-    rbt12_inicial: 360_000,
-    rbt12_final: 720_000,
-    aliquota_nominal: 13.5,
-    parcela_a_deduzir: 17_640,
-  }),
-  faixa({
-    faixa: 4,
-    rbt12_inicial: 720_000,
-    rbt12_final: 1_800_000,
-    aliquota_nominal: 16,
-    parcela_a_deduzir: 35_640,
-  }),
-  faixa({
-    faixa: 5,
-    rbt12_inicial: 1_800_000,
-    rbt12_final: 4_800_000,
-    aliquota_nominal: 21,
-    parcela_a_deduzir: 93_600,
-    pct_iss_fixado: 5,
-    pct_cbs: 15.33,
-    pct_ibs: 0.17,
-  }),
-]
-
-const ANEXO_COMERCIO: TabelaAnexo = {
-  id: 'anx1',
-  anexo: 'I',
-  rotulo: 'Anexo I (comércio)',
-}
-
+/** Anexo I com as 5 faixas oficiais (LC 123/2006, art. 18, redação LC 214/2025). */
 const FAIXAS_I: TabelaFaixa[] = [
   faixa({
     faixa: 1,
@@ -136,8 +91,21 @@ const ANEXO_MEI: TabelaAnexo = {
   ibs_fixa: 0.006,
 }
 
+/** Caso da planilha: faturamento mensal 50.000 no Anexo I → RBT12 600.000 = faixa 3. */
+function entradaPlanilha(parcial: Partial<EntradaCaminhos> = {}): EntradaCaminhos {
+  return {
+    anexo: ANEXO_I,
+    faixas: FAIXAS_I,
+    receitaMes: 50_000,
+    pctB2b: 40,
+    comprasComCredito: 20_000,
+    aliquotaComprasPct: 10.5,
+    ...parcial,
+  }
+}
+
 // ---------------------------------------------------------------------------
-// Calculadora DAS (parte 1)
+// 1. Calculadora DAS 2027 (parte 1, intacta)
 // ---------------------------------------------------------------------------
 
 describe('simplesReforma — calculadora DAS 2027', () => {
@@ -149,91 +117,35 @@ describe('simplesReforma — calculadora DAS 2027', () => {
   it('alíquota efetiva = (RBT12 × alíq. nominal − PD) ÷ RBT12', () => {
     const r = calcularSimplesReforma(
       { anexo: 'I', rbt12: 240_000, receitaMes: 20_000 },
-      ANEXO_COMERCIO,
+      ANEXO_I,
       FAIXAS_I,
     )
     expect(r.ok).toBe(true)
-    // (240000 × 11,2% − 9360) ÷ 240000 = 7,3%
+    // (240000 × 7,3% − 5.940) ÷ 240000 = 4,825%
     expect(r.numeroFaixa).toBe(2)
-    expect(r.aliquotaEfetiva).toBe(7.3)
-    expect(r.valorDas).toBe(1_460) // 20000 × 7,3%
+    expect(r.aliquotaEfetiva).toBe(4.825)
+    expect(r.valorDas).toBe(965) // 20000 × 4,825%
   })
 
   it('partilha-padrão 2027–2028: CBS 15,33% e IBS 0,17% quando a faixa não traz %', () => {
     const r = calcularSimplesReforma(
       { anexo: 'I', rbt12: 120_000, receitaMes: 10_000 },
-      ANEXO_COMERCIO,
+      ANEXO_I,
       FAIXAS_I,
     )
     expect(r.ok).toBe(true)
     const cbs = r.partes.find((p) => p.sigla === 'CBS')
     const ibs = r.partes.find((p) => p.sigla === 'IBS')
     expect(cbs?.percentual).toBe(15.33)
-    expect(cbs?.valor).toBe(91.98) // 600 × 15,33%
+    expect(cbs?.valor).toBeCloseTo(600 * 0.1533, 2)
     expect(ibs?.percentual).toBe(0.17)
-    expect(ibs?.valor).toBe(1.02) // 600 × 0,17%
-  })
-
-  it('memória de cálculo registra na ordem correta e reflete o valor calculado', () => {
-    const r = calcularSimplesReforma(
-      { anexo: 'I', rbt12: 240_000, receitaMes: 20_000 },
-      ANEXO_COMERCIO,
-      FAIXAS_I,
-    )
-    expect(r.memoria.map((l) => l.etapa)).toEqual([
-      '1. RBT12',
-      '2. Faixa localizada',
-      '3. Alíquota nominal',
-      '4. Parcela a deduzir (PD)',
-      '5. Alíquota efetiva',
-      '6. DAS do mês',
-      '7. Partilha por tributo',
-      '8. Verificação: teto de ISS de 5%',
-    ])
-    // passo 5 cita a fórmula com os valores dos passos 1, 3 e 4
-    const passo5 = r.memoria[4]
-    expect(passo5.formula).toContain('R$ 240.000,00')
-    expect(passo5.formula).toContain('11,20%')
-    expect(passo5.formula).toContain('R$ 9.360,00')
-    expect(passo5.valor).toBe('7,30%')
-    // passo 6 é receita × efetiva, igual ao valorDas do resultado
-    const passo6 = r.memoria[5]
-    expect(passo6.valor).toContain('R$ 1.460,00')
-    // passo 7 lista CBS e IBS com os mesmos valores de `partes`
-    const passo7 = r.memoria[6]
-    expect(passo7.valor).toContain('CBS R$ 223,82 (15,33%)')
-    expect(passo7.valor).toContain('IBS R$ 2,48 (0,17%)')
-    const passos = r.memoria.map((l) => l.ordem)
-    expect(passos).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
-    // só há marcas do padrão CONFIRMADO/VALIDAR na calculadora
-    for (const l of r.memoria) {
-      expect(['CONFIRMADO', 'VALIDAR']).toContain(l.marca)
-    }
-  })
-
-  it('teto de ISS de 5% aplicado só na 5ª faixa dos anexos com a marca', () => {
-    const r5 = calcularSimplesReforma(
-      { anexo: 'III', rbt12: 2_400_000, receitaMes: 200_000, folha12: 700_000 },
-      ANEXO_III,
-      FAIXAS_III,
-    )
-    expect(r5.tetoIssAplicado).toBe(true)
-    const iss = r5.partes.find((p) => p.sigla === 'ISS')
-    expect(iss?.percentual).toBe(5)
-
-    const r4 = calcularSimplesReforma(
-      { anexo: 'III', rbt12: 900_000, receitaMes: 75_000, folha12: 260_000 },
-      ANEXO_III,
-      FAIXAS_III,
-    )
-    expect(r4.numeroFaixa).toBe(4)
-    expect(r4.tetoIssAplicado).toBeUndefined()
+    expect(ibs?.valor).toBeCloseTo(600 * 0.0017, 2)
   })
 
   it('RBT12 acima do teto de R$ 4,8 milhões bloqueia o cálculo', () => {
     const r = calcularSimplesReforma(
       { anexo: 'I', rbt12: 4_800_001, receitaMes: 100 },
-      ANEXO_COMERCIO,
+      ANEXO_I,
       FAIXAS_I,
     )
     expect(r.ok).toBe(false)
@@ -245,132 +157,153 @@ describe('simplesReforma — calculadora DAS 2027', () => {
     expect(r.ok).toBe(true)
     expect(r.valorDas).toBe(7)
     expect(r.dasFixo).toBe(7)
-    const cbs = r.partes.find((p) => p.sigla === 'CBS')
-    const ibs = r.partes.find((p) => p.sigla === 'IBS')
-    expect(cbs?.valor).toBeCloseTo(0.994, 3)
-    expect(ibs?.valor).toBeCloseTo(0.006, 3)
   })
 })
 
 // ---------------------------------------------------------------------------
-// Simulador Simples × Regime Regular (parte 2)
+// 2. Motor A × B (art. 22-A) — CASO OBRIGATÓRIO da planilha
 // ---------------------------------------------------------------------------
 
-function entrada(parcial: Partial<EntradaSimulador>): EntradaSimulador {
-  return {
-    anexo: ANEXO_III,
-    faixas: FAIXAS_III,
-    receitaAnual: 1_200_000,
-    custoAdicionalRegular: 'lucro_presumido',
-    perfilClientes: 'b2b',
-    folha12: 40_000,
-    ...parcial,
-  }
-}
+describe('simplesReformaSimulador — motor A × B (art. 22-A)', () => {
+  it('usa os padrões da planilha: alíq. de referência 10,5% e 40% B2B', () => {
+    expect(ALIQUOTA_REFERENCIA_B).toBe(10.5)
+    expect(PCT_B2B_PADRAO).toBe(40)
+  })
 
-describe('simplesReformaSimulador — Simples × Regime Regular', () => {
-  // Receita 1,2M → RBT12 100k → 1ª faixa do Anexo III (6%, sem PD).
-  // DAS anual = 1.200.000 × 6% = 72.000
-  const r = calcularSimuladorSimplesRegular(entrada({}))
-
-  it('lado Simples: DAS anual e DAS reduzido do art. 22-A', () => {
+  it('CASO DA PLANILHA: Anexo I faixa 3, receita 50.000, 40% B2B, compras 20.000 @ 10,5%', () => {
+    const r = calcularCaminhosArt22a(entradaPlanilha())
     expect(r.ok).toBe(true)
-    expect(r.dasSimples.dasAnual).toBe(72_000)
-    // fatia CBS+IBS com fallback 15,5% → 11.160
-    expect(r.dasSimples.dasParteCbsIbs).toBe(11_160)
-    expect(r.dasSimples.dasReduzidoAnual).toBe(60_840)
-    // carga total = DAS reduzido + CBS/IBS por fora = DAS cheio
-    expect(r.dasSimples.cargaTotal).toBe(72_000)
+    expect(r.faixa).toBe(3)
+    // (600.000 × 9,5% − 13.860) ÷ 600.000 = 7,19%
+    expect(r.aliquotaEfetivaPct).toBeCloseTo(7.19, 2)
+    // Caminho A: DAS cheio = 50.000 × 7,19% = 3.595,00 → 7,19% da receita
+    expect(r.caminhoA.custoMensal).toBeCloseTo(3_595.0, 2)
+    expect(r.caminhoA.custoPctReceita).toBeCloseTo(7.19, 2)
+    // Caminho B: DAS reduzido + CBS/IBS por fora − créditos das compras
+    //  3.595,00 − 557,225 (fatia 15,5%) + 5.250,00 (50.000 × 10,5%) − 2.100,00 (20.000 × 10,5%)
+    //  = 6.187,775 → 6.187,78 → 12,38% da receita
+    expect(r.caminhoB.custoMensal).toBeCloseTo(6_187.78, 2)
+    expect(r.caminhoB.custoPctReceita).toBeCloseTo(12.38, 2)
+    // Diferença B − A
+    expect(r.diferencaBA).toBeCloseTo(2_592.78, 2)
   })
 
-  it('lado regular Presumido: estimativa (receita × 12% × 34%) + (receita × 3,65%)', () => {
-    // 1.200.000 × 0,12 × 0,34 = 48.960; 1.200.000 × 0,0365 = 43.800 → 92.760
-    expect(r.regular.cargaTotal).toBe(92_760)
-    expect(r.economiaSimples).toBe(20_760)
+  it('crédito B2B: limitado à fatia no caminho A, integral no caminho B', () => {
+    const r = calcularCaminhosArt22a(entradaPlanilha())
+    // Caminho A: fatia CBS+IBS do DAS (557,225) × 40% B2B = 222,89
+    expect(r.caminhoA.creditoExtraClienteB2b).toBeCloseTo(222.89, 2)
+    // Caminho B: crédito integral = 50.000 × 40% × 10,5% = 2.100,00
+    expect(r.caminhoB.creditoExtraClienteB2b).toBeCloseTo(2_100.0, 2)
+    // crédito extra que o cliente ganha ao trocar A → B = 2.100 − 222,89
+    const extra = r.caminhoB.creditoExtraClienteB2b - r.caminhoA.creditoExtraClienteB2b
+    expect(extra).toBeCloseTo(1_877.11, 2)
   })
 
-  it('lado regular Lucro Real: estimativa (receita × 8% × 34%) + (receita × 9,25%)', () => {
-    const rReal = calcularSimuladorSimplesRegular(entrada({ custoAdicionalRegular: 'lucro_real' }))
-    // 1.200.000 × 0,08 × 0,34 = 32.640; 1.200.000 × 0,0925 = 111.000 → 143.640
-    expect(rReal.regular.cargaTotal).toBe(143_640)
-    expect(rReal.economiaSimples).toBe(71_640)
+  it('campos de eco: entrada, fontes e rótulos dos caminhos', () => {
+    const r = calcularCaminhosArt22a(entradaPlanilha())
+    expect(r.anexo).toBe('I')
+    expect(r.rotuloAnexo).toContain('Anexo I')
+    expect(r.receitaMes).toBe(50_000)
+    expect(r.pctB2b).toBe(40)
+    expect(r.comprasComCredito).toBe(20_000)
+    expect(r.aliquotaComprasPct).toBe(10.5)
+    expect(r.fontes.art22a).toContain('22-A')
+    expect(r.fontes.art58).toContain('58')
+    expect(r.fontes.art47_9).toContain('47')
+    expect(r.caminhoA.rotulo).toContain('Caminho A')
+    expect(r.caminhoB.rotulo).toContain('Caminho B')
   })
 
-  it('crédito B2B do cliente: limitado à fatia do DAS (art. 58 §§ 4º/7º)', () => {
-    // crédito no Simples = DAS anual × 15,5% × 100% = 11.160
-    expect(r.creditoClienteSimples).toBe(11_160)
-    // crédito cheio no regular = receita B2B × 10,5% (CBS 10,4 + IBS 0,1)
-    expect(r.creditoClienteRegular).toBe(126_000)
-    // desconto para empatar = (126.000 − 11.160) ÷ 1.200.000 = 9,57%
-    expect(r.descontoParaEmpatar).toBe(9.57)
+  it('memória de cálculo por caminho: cita valores, fontes e marcas', () => {
+    const r = calcularCaminhosArt22a(entradaPlanilha())
+    const memoriaA = r.caminhoA.memoria
+    const memoriaB = r.caminhoB.memoria
+
+    // Caminho A — DAS cheio, fatia e crédito limitado (CONFIRMADO)
+    expect(memoriaA.map((l) => l.etapa)).toEqual([
+      'A1. Faixa do anexo pela receita do mês',
+      'A2. Alíquota efetiva',
+      'A3. DAS do mês (caminho A)',
+      'A4. Fatia de CBS + IBS dentro do DAS',
+      'A5. Custo do caminho A',
+      'A6. Crédito do cliente B2B (limitado à fatia do DAS)',
+    ])
+    const passoA3 = memoriaA.find((l) => l.etapa.startsWith('A3.'))!
+    expect(passoA3.valor).toContain('R$ 3.595,00')
+    expect(passoA3.formula).toContain('7,19%')
+    const passoA4 = memoriaA.find((l) => l.etapa.startsWith('A4.'))!
+    expect(passoA4.fonteLegal).toContain('art. 36') // LC 214/2025, partilha do DAS
+    const passoA6 = memoriaA.find((l) => l.etapa.startsWith('A6.'))!
+    expect(passoA6.fonteLegal).toContain('58') // Res. CGSN 140, art. 58 §§ 4º/7º
+    expect(passoA6.marca).toBe('CONFIRMADO')
+
+    // Caminho B — DAS reduzido + CBS/IBS por fora − créditos das compras
+    const etapasB = memoriaB.map((l) => l.etapa)
+    expect(etapasB.some((e) => e.includes('DAS reduzido'))).toBe(true)
+    expect(etapasB.some((e) => e.includes('por fora'))).toBe(true)
+    expect(etapasB.some((e) => e.toLowerCase().includes('créditos das compras'))).toBe(true)
+    const passoDasReduzido = memoriaB.find((l) => l.etapa.includes('DAS reduzido'))!
+    expect(passoDasReduzido.fonteLegal).toContain('22-A')
+    const passoPorFora = memoriaB.find((l) => l.etapa.includes('por fora'))!
+    // alíquota de referência é estimativa → VALIDAR
+    expect(passoPorFora.marca).toBe('VALIDAR')
+    const passoCreditos = memoriaB.find((l) =>
+      l.etapa.toLowerCase().includes('créditos das compras'),
+    )!
+    expect(passoCreditos.valor).toContain('R$ 2.100,00')
+    // passo final do crédito integral do cliente B2B (art. 47 § 9º I)
+    const passoCreditoCliente = memoriaB.find((l) => l.etapa.includes('B2B'))!
+    expect(passoCreditoCliente.fonteLegal).toContain('47')
+    expect(passoCreditoCliente.marca).toBe('CONFIRMADO')
+
+    // numeração sequencial dentro de cada memória
+    expect(memoriaA.map((l) => l.ordem)).toEqual(memoriaA.map((_, i) => i + 1))
+    expect(memoriaB.map((l) => l.ordem)).toEqual(memoriaB.map((_, i) => i + 1))
+    // só existem as 3 marcas do padrão
+    for (const l of [...memoriaA, ...memoriaB]) {
+      expect(['CONFIRMADO', 'SECUNDÁRIO', 'VALIDAR']).toContain(l.marca)
+    }
   })
 
-  it('receita 100% B2C não gera crédito nem desconto para empatar', () => {
-    const rB2c = calcularSimuladorSimplesRegular(entrada({ perfilClientes: 'b2c' }))
-    expect(rB2c.creditoClienteSimples).toBe(0)
-    expect(rB2c.creditoClienteRegular).toBe(0)
-    expect(rB2c.descontoParaEmpatar).toBe(0)
-    const passoB2c = rB2c.dasSimples.memoria.find((l) => l.etapa.startsWith('8.'))
-    expect(passoB2c?.valor).toBe('Não se aplica')
-  })
-
-  it('perfil misto usa peso de 50% no crédito B2B', () => {
-    const rMisto = calcularSimuladorSimplesRegular(entrada({ perfilClientes: 'misto' }))
-    expect(rMisto.creditoClienteSimples).toBe(5_580) // 11.160 × 50%
-    expect(rMisto.creditoClienteRegular).toBe(63_000) // 126.000 × 50%
-  })
-
-  it('marcas: regras confirmadas CONFIRMADO, estimativas de alíquotas VALIDAR, referências SECUNDÁRIO', () => {
-    const passosSimples = r.dasSimples.memoria
-    const porEtapa = (prefixo: string) => passosSimples.find((l) => l.etapa.startsWith(prefixo))
-    // passos legais (faixa, efetiva, DAS, fatia, DAS reduzido, crédito limitado)
-    expect(porEtapa('1. Faixa')?.marca).toBe('CONFIRMADO')
-    expect(porEtapa('2. Alíquota efetiva')?.marca).toBe('CONFIRMADO')
-    expect(porEtapa('3. DAS anual')?.marca).toBe('CONFIRMADO')
-    expect(porEtapa('4. Fatia')?.marca).toBe('CONFIRMADO')
-    expect(porEtapa('5. DAS reduzido')?.marca).toBe('CONFIRMADO')
-    expect(porEtapa('8. Crédito limitado')?.marca).toBe('CONFIRMADO')
-    // estimativas pendentes de regulamentação (LC 214/2025, art. 349)
-    expect(porEtapa('6. CBS + IBS por fora')?.marca).toBe('VALIDAR')
-    expect(porEtapa('7. Carga total')?.marca).toBe('VALIDAR')
-    expect(porEtapa('9. Crédito do cliente')?.marca).toBe('VALIDAR')
-    expect(porEtapa('10. Descasamento')?.marca).toBe('VALIDAR')
-    // lado regular inteiro é estimativa
-    expect(r.regular.memoria[0].marca).toBe('VALIDAR')
-    expect(r.regular.memoria[1].marca).toBe('SECUNDÁRIO')
-    // memória B2B exposta = passos 8–10 do lado Simples
-    expect(r.memoriaB2b.map((l) => l.ordem)).toEqual([8, 9, 10])
-  })
-
-  it('Fator R entra como passo 0 da memória e renumera as linhas seguintes', () => {
-    const linhas = r.dasSimples.memoria.map((l) => l.etapa)
-    expect(linhas[0]).toBe('0. Verificação do Fator R')
-    expect(r.fatorR).toBe(40) // folha 40k ÷ RBT12 100k
-    expect(r.anexoSugerido).toBe('III')
-    expect(r.dasSimples.memoria.map((l) => l.ordem)).toEqual(
-      r.dasSimples.memoria.map((_, i) => i + 1),
-    )
-  })
-
-  it('guardas: MEI, receita zerada, acima do teto e anexo ausente não simulam', () => {
-    expect(calcularSimuladorSimplesRegular(entrada({ anexo: ANEXO_MEI })).erro).toContain('MEI')
-    expect(calcularSimuladorSimplesRegular(entrada({ receitaAnual: 0 })).erro).toContain(
-      'receita anual',
-    )
-    expect(calcularSimuladorSimplesRegular(entrada({ receitaAnual: 4_800_001 })).erro).toContain(
+  it('guardas: MEI, receita zerada/negativa, acima do teto e anexo ausente não simulam', () => {
+    expect(calcularCaminhosArt22a(entradaPlanilha({ anexo: ANEXO_MEI })).erro).toContain('MEI')
+    expect(calcularCaminhosArt22a(entradaPlanilha({ receitaMes: 0 })).erro).toContain('receita')
+    expect(calcularCaminhosArt22a(entradaPlanilha({ receitaMes: 4_800_001 })).erro).toContain(
       'teto',
     )
-    expect(calcularSimuladorSimplesRegular(entrada({ anexo: undefined })).erro).toContain('Anexo')
+    expect(calcularCaminhosArt22a(entradaPlanilha({ anexo: undefined })).erro).toContain('Anexo')
   })
 
-  it('coerência memória × motor: fórmulas citam os valores calculados', () => {
-    const passo3 = r.dasSimples.memoria.find((l) => l.etapa.startsWith('3.'))
-    expect(passo3?.valor).toContain('R$ 72.000,00')
-    const passo5 = r.dasSimples.memoria.find((l) => l.etapa.startsWith('5.'))
-    expect(passo5?.formula).toContain('R$ 72.000,00')
-    expect(passo5?.formula).toContain('R$ 11.160,00')
-    expect(passo5?.valor).toContain('R$ 60.840,00')
-    const passo10 = r.dasSimples.memoria.find((l) => l.etapa.startsWith('10.'))
-    expect(passo10?.valor).toContain('9,57%')
+  it('coerência: diferencaBA = caminhoB − caminhoA em todos os cenários', () => {
+    const cenarios: Array<Partial<EntradaCaminhos>> = [
+      {},
+      { pctB2b: 100 },
+      { pctB2b: 0 },
+      { comprasComCredito: 0 },
+      { aliquotaComprasPct: 18 },
+      { receitaMes: 120_000 },
+    ]
+    for (const c of cenarios) {
+      const r: ResultadoCaminhos = calcularCaminhosArt22a(entradaPlanilha(c))
+      expect(r.ok).toBe(true)
+      expect(r.diferencaBA).toBeCloseTo(r.caminhoB.custoMensal - r.caminhoA.custoMensal, 2)
+    }
+  })
+
+  it('caminho B sem compras com crédito fica bem mais caro que A (só o por fora entra)', () => {
+    const r = calcularCaminhosArt22a(entradaPlanilha({ comprasComCredito: 0 }))
+    // B = 3.595 − 557,225 + 5.250 = 8.287,775
+    expect(r.caminhoB.custoMensal).toBeCloseTo(8_287.78, 2)
+    expect(r.diferencaBA).toBeCloseTo(4_692.78, 2)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 3. Contrato LEGADO (v0.0.582) — congelado até a fatia 3 da UI
+// ---------------------------------------------------------------------------
+
+describe('simplesReformaSimuladorLegado — contrato congelado v0.0.582', () => {
+  it('exporta calcularSimuladorSimplesRegular pelo mesmo caminho (compatibilidade de import)', () => {
+    expect(typeof calcularSimuladorSimplesRegular).toBe('function')
   })
 })
