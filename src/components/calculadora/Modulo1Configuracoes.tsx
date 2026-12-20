@@ -23,7 +23,7 @@ import {
   ArrowRight,
 } from 'lucide-react'
 import { BadgeOrigemPropagada } from '@/components/calculadora/BadgeOrigemPropagada'
-import { useIrParaSimplesReforma } from '@/components/calculadora/useIrParaSimplesReforma'
+
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   AnoTransicaoIbsCbs,
@@ -62,7 +62,6 @@ import {
 } from '@/components/calculadora/ModalImportarFaturamento'
 import { SecaoComposicaoItensNcm } from '@/components/calculadora/SecaoComposicaoItensNcm'
 import { SecaoAjusteAliquotaSimplesMedia } from '@/components/calculadora/SecaoAjusteAliquotaSimplesMedia'
-import { segmentoDoTipoAtividade } from '@/lib/simplesReformaPrefill'
 
 import {
   PainelProximosPassosCalculadora,
@@ -124,10 +123,6 @@ export default function Modulo1Configuracoes({
       updateConfig({ [field]: parsed })
     }
   }
-
-  // Atalho "Simples na Reforma 2027" (agora também na barra lateral de módulos):
-  // lógica extraída para o hook useIrParaSimplesReforma — mesmo comportamento.
-  const irParaSimplesReforma = useIrParaSimplesReforma()
 
   // Validação dos campos essenciais do Módulo 1:
   // - Faturamento mensal > 0

@@ -60,7 +60,7 @@ import Modulo4SimuladorCreditos from '@/components/calculadora/Modulo4SimuladorC
 import Modulo5TransicaoCronograma from '@/components/calculadora/Modulo5TransicaoCronograma'
 import Modulo6Dashboard from '@/components/calculadora/Modulo6Dashboard'
 import ModuloDesoneracao from '@/components/calculadora/ModuloDesoneracao'
-import { useIrParaSimplesReforma } from '@/components/calculadora/useIrParaSimplesReforma'
+import SimplesReformaConteudo from '@/components/simplesReforma/SimplesReformaConteudo'
 
 type ModuloId =
   | 'modulo1'
@@ -150,11 +150,12 @@ function CalculadoraConteudo() {
     parametroRadarTemporario,
     aplicarAliquotaRadarTemporaria,
     limparParametroRadarTemporario,
+    config,
+    folhaPagamentoMensal,
   } = useCalculadoraIbsCbs()
   const { user, isPremium, podeSimular, simulacoesUsadas, simulacoesRestantes } = useAuth()
   const { clienteAtivo } = useClienteAtivo()
   const { toast } = useToast()
-  const irParaSimplesReforma = useIrParaSimplesReforma()
 
   // Estados de simulações
   const [modalSalvarAberto, setModalSalvarAberto] = useState(false)
@@ -733,16 +734,13 @@ function CalculadoraConteudo() {
             <nav className="space-y-1.5 flex flex-col">
               {MODULOS_NAV.map((item) => {
                 const Icon = item.icon
-                const isLinkSimples = item.id === 'simples-reforma'
                 const isActive = moduloAtivo === item.id
 
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() =>
-                      isLinkSimples ? irParaSimplesReforma() : setModuloAtivo(item.id)
-                    }
+                    onClick={() => setModuloAtivo(item.id)}
                     className={`w-full text-left p-3 rounded-xl transition-all flex items-start gap-3 group ${
                       isActive
                         ? 'bg-[#07132B] text-white shadow-md'
@@ -905,6 +903,17 @@ function CalculadoraConteudo() {
                 onBaixarPdf={handleBaixarPdfAtual}
                 onExportarDados={() => setModalExportarDadosAberto(true)}
                 gerandoPdf={gerandoPdf}
+              />
+            )}
+            {moduloAtivo === 'simples-reforma' && (
+              <SimplesReformaConteudo
+                usarPrefill={false}
+                valoresVivos={{
+                  faturamento12m: Math.max(0, config.faturamentoMensal ?? 0) * 12,
+                  folha12m: Math.max(0, folhaPagamentoMensal ?? 0) * 12,
+                  regime: config.regimeAtualEmpresa || '',
+                  tipoAtividade: config.tipoAtividade,
+                }}
               />
             )}
 
