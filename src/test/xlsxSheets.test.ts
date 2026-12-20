@@ -100,6 +100,28 @@ function montarXlsx(
     return n
   }
 
+  // sharedStrings é GLOBAL ao livro: coleta as strings de todas as abas em
+  // ordem e resolve o índice de cada uma ANTES de gerar as worksheets —
+  // índice por aba leria a célula errada na aba seguinte.
+  const strings: string[] = []
+  const indiceGlobal = new Map<string, number>()
+  abas.forEach((a) => {
+    a.celulas.flat().forEach((v) => {
+      if (typeof v === 'string' && v !== '' && !indiceGlobal.has(v)) {
+        indiceGlobal.set(v, strings.length)
+        strings.push(v)
+      }
+    })
+  })
+  arquivos.splice(2, 0, {
+    nome: 'xl/sharedStrings.xml',
+    texto:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${strings.length}" uniqueCount="${strings.length}">` +
+      strings.map((s) => `<si><t>${s}</t></si>`).join('') +
+      '</sst>',
+  })
+
   abas.forEach((a, i) => {
     const linhasXml = a.celulas
       .map((linha, li) => {
@@ -108,7 +130,7 @@ function montarXlsx(
             if (v === '') return ''
             if (typeof v === 'number')
               return `<c r="${String.fromCharCode(65 + ci)}${li + 1}"><v>${v}</v></c>`
-            return `<c r="${String.fromCharCode(65 + ci)}${li + 1}" t="s"><v>${a.strings!.indexOf(String(v))}</v></c>`
+            return `<c r="${String.fromCharCode(65 + ci)}${li + 1}" t="s"><v>${indiceGlobal.get(String(v))}</v></c>`
           })
           .join('')
         return `<row r="${li + 1}">${celulas}</row>`
@@ -120,26 +142,6 @@ function montarXlsx(
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${linhasXml}</sheetData></worksheet>`,
     })
-  })
-
-  // sharedStrings: coleta as strings de todas as abas em ordem.
-  const strings: string[] = []
-  abas.forEach((a) => {
-    a.strings = []
-    a.celulas.flat().forEach((v) => {
-      if (typeof v === 'string' && v !== '' && !strings.includes(v)) {
-        strings.push(v)
-        a.strings!.push(v)
-      }
-    })
-  })
-  arquivos.splice(2, 0, {
-    nome: 'xl/sharedStrings.xml',
-    texto:
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${strings.length}" uniqueCount="${strings.length}">` +
-      strings.map((s) => `<si><t>${s}</t></si>`).join('') +
-      '</sst>',
   })
 
   // --- ZIP (stored, sem compressão) ---

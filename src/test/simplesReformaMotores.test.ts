@@ -263,7 +263,7 @@ function entrada(parcial: Partial<EntradaSimulador>): EntradaSimulador {
     receitaAnual: 1_200_000,
     custoAdicionalRegular: 'lucro_presumido',
     perfilClientes: 'b2b',
-    folha12: 400_000,
+    folha12: 40_000,
     ...parcial,
   }
 }
@@ -345,7 +345,7 @@ describe('simplesReformaSimulador — Simples × Regime Regular', () => {
   it('Fator R entra como passo 0 da memória e renumera as linhas seguintes', () => {
     const linhas = r.dasSimples.memoria.map((l) => l.etapa)
     expect(linhas[0]).toBe('0. Verificação do Fator R')
-    expect(r.fatorR).toBe(40) // folha 400k ÷ RBT12 100k
+    expect(r.fatorR).toBe(40) // folha 40k ÷ RBT12 100k
     expect(r.anexoSugerido).toBe('III')
     expect(r.dasSimples.memoria.map((l) => l.ordem)).toEqual(
       r.dasSimples.memoria.map((_, i) => i + 1),
