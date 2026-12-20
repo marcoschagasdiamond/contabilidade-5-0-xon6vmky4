@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T23:21:58.946Z",
+  "generatedAt": "2026-12-20T01:06:19.806Z",
   "collections": [
     {
       "name": "users",
@@ -4420,6 +4420,247 @@
         }
       ],
       "indexes": ["CREATE INDEX idx_versoes_analise_norma ON versoes_analise (norma_id, versao)"]
+    },
+    {
+      "name": "simples_reforma_anexos",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "update": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')"
+      },
+      "fields": [
+        {
+          "name": "anexo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "rotulo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "descricao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "atividade_exemplo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "vigencia",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "fator_r",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "teto_iss_5_faixa",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "mei",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "das_fixo",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cbs_fixa",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ibs_fixa",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ordem",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_simples_reforma_anexos_anexo ON simples_reforma_anexos (anexo)"
+      ]
+    },
+    {
+      "name": "simples_reforma_faixas",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "update": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')"
+      },
+      "fields": [
+        {
+          "name": "anexo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "faixa",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rbt12_inicial",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rbt12_final",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "aliquota_nominal",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "parcela_a_deduzir",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pct_cbs",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pct_ibs",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pct_iss",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pct_icms",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pct_ipi",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pct_irpj",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pct_csll",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pct_cofins",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pct_pis_pasep",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pct_cpp",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pct_iss_fixado",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "obs",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_simples_reforma_faixas_anexo_faixa ON simples_reforma_faixas (anexo, faixa)",
+        "CREATE INDEX idx_simples_reforma_faixas_anexo ON simples_reforma_faixas (anexo)"
+      ]
     }
   ]
 }

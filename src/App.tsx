@@ -86,6 +86,7 @@ import SubpageGlossarioFontes from './pages/reforma/SubpageGlossarioFontes'
 import CasosPraticosReforma from './pages/reforma/CasosPraticosReforma'
 import ImportadorCasosReforma from './pages/reforma/ImportadorCasosReforma'
 import MatrizArtigos from './pages/MatrizArtigos'
+import SimplesReforma from './pages/SimplesReforma'
 
 // Guarda de rota autenticada (exige usuário logado e não renderiza nada do conteúdo antes da validação)
 function RotaAutenticada({ children }: { children: React.ReactNode }) {
@@ -376,6 +377,16 @@ const App = () => (
                     element={
                       <RotaAutenticada>
                         <ConsultaNcmNbs />
+                      </RotaAutenticada>
+                    }
+                  />
+                  {/* Simples na Reforma 2027 — calculadora DAS com partilha CBS/IBS
+                      (coleções simples_reforma_anexos/faixas, migração 0116; card no hub) */}
+                  <Route
+                    path="/simples-reforma"
+                    element={
+                      <RotaAutenticada>
+                        <SimplesReforma />
                       </RotaAutenticada>
                     }
                   />
