@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T22:45:11.425Z",
+  "generatedAt": "2026-12-20T22:51:10.870Z",
   "collections": [
     {
       "name": "users",
@@ -4760,6 +4760,12 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "traducao_c50",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [

@@ -4,6 +4,7 @@ import { TrendingUp, ArrowRight, ShieldCheck, CheckCircle2, Lock } from 'lucide-
 import { useAuth } from '@/context/AuthContext'
 import WidgetSimulacaoExpressa from '@/components/home/WidgetSimulacaoExpressa'
 const BannerOnboardingHome = lazy(() => import('@/components/home/BannerOnboardingHome'))
+const AlertaPrazosSimples = lazy(() => import('@/components/simplesReforma/AlertaPrazosSimples'))
 
 // Code splitting de componentes abaixo da dobra para otimizar First Contentful Paint / TBT da Home
 const SecaoServicosHome = lazy(() => import('@/components/home/SecaoServicosHome'))
@@ -33,6 +34,9 @@ export default function Index() {
       <Suspense fallback={null}>
         <BannerOnboardingHome />
       </Suspense>
+
+      {/* ALERTA VIVO DE PRAZOS DO SIMPLES NA REFORMA (só logado; some quando não há prazo ≤30d) */}
+      <Suspense fallback={null}>{isAuthenticated && <AlertaPrazosSimples />}</Suspense>
 
       {/* HERO SECTION — CARREGAMENTO IMEDIATO */}
       <section className="relative bg-[#0A1A13] text-white pt-24 pb-16 md:py-24 overflow-hidden border-b border-white/10">

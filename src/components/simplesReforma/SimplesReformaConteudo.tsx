@@ -694,7 +694,9 @@ export default function SimplesReformaConteudo({
           receitaMesInicial={receitaMesInicial}
           folha12Inicial={folha12Inicial}
         />
-        <PrazosOpcaoSimples />
+        <div id="prazos" className="scroll-mt-24">
+          <PrazosOpcaoSimples />
+        </div>
       </div>
     </>
   )

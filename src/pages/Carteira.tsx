@@ -18,6 +18,7 @@ import {
   rotuloModo,
 } from '@/hooks/useAgrupamentoCarteira'
 import { AgrupamentoPorTecnico } from '@/components/carteira/AgrupamentoPorTecnico'
+import AlertaPrazosSimples from '@/components/simplesReforma/AlertaPrazosSimples'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -435,6 +436,8 @@ export default function Carteira() {
 
       {/* ÁREA DE BUSCA, FILTROS E CONTAGEM */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        {/* ALERTA VIVO DE PRAZOS DO SIMPLES NA REFORMA (janelas abertas/vencendo ≤30d) */}
+        <AlertaPrazosSimples />
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             {/* Campo de Busca — filtra em tempo real (debounce 300ms) por

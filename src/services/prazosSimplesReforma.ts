@@ -24,6 +24,8 @@ export interface PrazoSimplesReforma {
   quando_fim?: string
   quando_texto: string
   o_que_vale: string
+  /** Explicação sem juridiquês em linguagem de dono de negócio (migração 0118). */
+  traducao_c50?: string
   base_legal: string
   marca: MarcaPrazo
   fonte_url: string

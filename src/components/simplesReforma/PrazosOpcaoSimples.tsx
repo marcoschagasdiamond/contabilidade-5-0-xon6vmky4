@@ -1,11 +1,14 @@
 /**
- * Tabela viva de prazos do Simples na Reforma 2027 (Parte 2) — Fatia 1.
+ * Tabela viva de prazos do Simples na Reforma 2027 (Parte 2) — Fatias 1 e 2.
  *
- * Substitui os 4 cards hardcoded: os 14 prazos (2026–2028) vêm da coleção
- * `prazos_simples_reforma` (migração 0117) via listarPrazos(), com marca de
- * confiança, base legal, link da fonte e status de vencimento computado por
- * statusVencimento(). Sem sessão (catálogo exige login, padrão do projeto) ou
- * com falha de rede, mostra aviso e nada de conteúdo de mentira.
+ * Os 14 prazos (2026–2028) vêm da coleção `prazos_simples_reforma` (migração
+ * 0117; traduções na 0118) via listarPrazos(), com marca de confiança, base
+ * legal, link da fonte, status de vencimento computado por statusVencimento(),
+ * a TRADUÇÃO C50 (explicação sem juridiquês, em linguagem de dono de negócio,
+ * sob o "O que vale") e botão "Adicionar ao calendário" (.ics gerado no
+ * navegador, só para prazos com data). Sem sessão (catálogo exige login,
+ * padrão do projeto) ou com falha de rede, mostra aviso e nada de conteúdo de
+ * mentira.
  *
  * Mesmo espírito visual da tabela do usuário: colunas Prazo / Quando / O que
  * vale / Base / Marca / Fonte. Mobile: colunas viram blocos empilhados por
@@ -13,7 +16,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { CalendarClock, ExternalLink, AlertTriangle } from 'lucide-react'
+import { CalendarClock, CalendarPlus, ExternalLink, AlertTriangle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -23,6 +26,7 @@ import {
   type PrazoSimplesReforma,
   type StatusVencimentoInfo,
 } from '@/services/prazosSimplesReforma'
+import { baixarIcsPrazo, temDataParaIcs } from '@/lib/icsPrazo'
 
 const ROTULO_MARCA: Record<MarcaPrazo, string> = {
   confirmado: 'CONFIRMADO',
@@ -125,6 +129,33 @@ function LinksFonte({ prazo }: { prazo: PrazoSimplesReforma }) {
   )
 }
 
+/** Botão discreto "Adicionar ao calendário" — só para prazo com data definida. */
+function BotaoIcsPrazo({ prazo }: { prazo: PrazoSimplesReforma }) {
+  if (!temDataParaIcs(prazo)) return null
+  return (
+    <button
+      type="button"
+      onClick={() => baixarIcsPrazo(prazo)}
+      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1A365D] underline decoration-[#1A365D]/30 underline-offset-2 hover:decoration-[#1A365D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A365D]"
+      aria-label={`Adicionar ao calendário: ${prazo.titulo}`}
+    >
+      <CalendarPlus className="w-3 h-3" aria-hidden="true" />
+      Adicionar ao calendário
+    </button>
+  )
+}
+
+/** Tradução C50: explicação em linguagem de dono de negócio, sob "O que vale". */
+function TraducaoC50({ prazo }: { prazo: PrazoSimplesReforma }) {
+  if (!prazo.traducao_c50) return null
+  return (
+    <p className="mt-1.5 border-l-2 border-[#D4AF37]/70 pl-2 text-[11px] italic text-slate-600 leading-relaxed">
+      <span className="font-bold not-italic text-[#07132B]">Tradução C50: </span>
+      {prazo.traducao_c50}
+    </p>
+  )
+}
+
 const CABECALHOS = ['Prazo', 'Quando', 'O que vale', 'Base', 'Marca', 'Fonte']
 
 function LinhaPrazo({ prazo }: { prazo: PrazoSimplesReforma }) {
@@ -133,9 +164,10 @@ function LinhaPrazo({ prazo }: { prazo: PrazoSimplesReforma }) {
     <tr className="border-t border-slate-200 align-top hover:bg-slate-50/60">
       <th
         scope="row"
-        className="px-3 py-2.5 text-left text-xs font-bold text-[#07132B] max-w-[220px]"
+        className="px-3 py-2.5 text-left text-xs font-bold text-[#07132B] max-w-[220px] space-y-1.5"
       >
-        {prazo.titulo}
+        <span className="block">{prazo.titulo}</span>
+        <BotaoIcsPrazo prazo={prazo} />
       </th>
       <td className="px-3 py-2.5 text-xs text-slate-600">
         <p>{prazo.quando_texto}</p>
@@ -145,6 +177,7 @@ function LinhaPrazo({ prazo }: { prazo: PrazoSimplesReforma }) {
       </td>
       <td className="px-3 py-2.5 text-xs text-slate-600 leading-relaxed min-w-[180px]">
         {prazo.o_que_vale}
+        <TraducaoC50 prazo={prazo} />
       </td>
       <td className="px-3 py-2.5 text-xs text-slate-600 max-w-[160px]">{prazo.base_legal}</td>
       <td className="px-3 py-2.5">
@@ -171,10 +204,14 @@ function CardPrazoMobile({ prazo }: { prazo: PrazoSimplesReforma }) {
         <ChipStatus info={info} />
       </div>
       <p className="text-xs text-slate-600 leading-relaxed">{prazo.o_que_vale}</p>
+      <TraducaoC50 prazo={prazo} />
       <p className="text-[11px] text-slate-500">
         <span className="font-semibold">Base:</span> {prazo.base_legal}
       </p>
-      <LinksFonte prazo={prazo} />
+      <div className="flex items-center gap-3 flex-wrap">
+        <LinksFonte prazo={prazo} />
+        <BotaoIcsPrazo prazo={prazo} />
+      </div>
     </li>
   )
 }
@@ -214,8 +251,9 @@ export default function PrazosOpcaoSimples() {
         </CardTitle>
         <p className="text-xs text-slate-500">
           Janelas de opção pelo regime regular de CBS e IBS e outros prazos ligados à transição.
-          Cada linha traz fonte e marca de confiança: CONFIRMADO (texto expresso da norma) ·
-          SECUNDÁRIO (fonte secundária) · VALIDAR (confirmar antes de usar).
+          Cada linha traz a Tradução C50 (o que isso significa na prática, sem juridiquês), fonte e
+          marca de confiança: CONFIRMADO (texto expresso da norma) · SECUNDÁRIO (fonte secundária) ·
+          VALIDAR (confirmar antes de usar).
         </p>
       </CardHeader>
       <CardContent>
