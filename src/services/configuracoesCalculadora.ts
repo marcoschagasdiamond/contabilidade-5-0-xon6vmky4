@@ -153,7 +153,9 @@ export async function salvarConfiguracaoCalculadora(
       empresa: payload.identidade?.nomeEmpresa || '',
       cnpj: payload.identidade?.cnpj || '',
       parametros_json: { [MARCADOR_AUTOSAVE]: true, ...payload },
-      resultados_json: {},
+      // Campo JSON required: PocketBase rejeita "{}" (não é valor JSON não-vazio)
+      // com 400 "Failed to create record" — usa marcador não-vazio.
+      resultados_json: { [MARCADOR_AUTOSAVE]: 'resultados-nao-aplicaveis' },
       regime_recomendado: 'Lucro Presumido',
       economia_anual: 0,
       aliquota_efetiva: 0,

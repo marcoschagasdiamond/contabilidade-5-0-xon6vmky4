@@ -42,6 +42,8 @@ onRecordCreateRequest((e) => {
   if (!e.record.getString('data_entrada')) {
     e.record.set('data_entrada', new Date().toISOString().slice(0, 10))
   }
+
+  e.next()
 }, 'crm_clientes')
 
 // 2. Validação em crm_clientes (Update)
@@ -67,6 +69,8 @@ onRecordUpdateRequest((e) => {
   if (!isMasterOrAdmin && e.record.getString('analista_responsavel') !== authUser.id) {
     throw new ForbiddenError('Você só pode editar clientes da sua própria carteira no CRM.')
   }
+
+  e.next()
 }, 'crm_clientes')
 
 // 3. Validação em crm_interacoes (Create)
@@ -90,4 +94,6 @@ onRecordCreateRequest((e) => {
   if (!e.record.getString('data')) {
     e.record.set('data', new Date().toISOString().slice(0, 10))
   }
+
+  e.next()
 }, 'crm_interacoes')

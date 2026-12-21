@@ -120,13 +120,21 @@ export function ModalSalvarSimulacao({
       await registrarSimulacaoUsada(user?.id)
       await recarregarUsuario()
 
-      toast({
-        title: 'Simulação salva com sucesso!',
-        description:
-          simulacao.origem === 'nuvem'
-            ? 'Cenário salvo na sua conta com sincronização em nuvem.'
-            : 'Cenário salvo localmente no seu navegador.',
-      })
+      if (simulacao.origem === 'nuvem') {
+        toast({
+          title: 'Simulação salva com sucesso!',
+          description: 'Cenário salvo na sua conta com sincronização em nuvem.',
+        })
+      } else {
+        // Falha na nuvem caiu no fallback local: o usuário PRECISA saber que o
+        // cenário NÃO está na conta (não aparece em outro dispositivo).
+        toast({
+          title: 'Atenção: salvo apenas neste dispositivo',
+          description:
+            'A gravação na sua conta falhou agora. O cenário ficou guardado no navegador — tente salvar novamente mais tarde para sincronizar com a nuvem.',
+          variant: 'destructive',
+        })
+      }
 
       onSalvoComSucesso(simulacao)
       onOpenChange(false)
