@@ -87,6 +87,7 @@ import CasosPraticosReforma from './pages/reforma/CasosPraticosReforma'
 import ImportadorCasosReforma from './pages/reforma/ImportadorCasosReforma'
 import MatrizArtigos from './pages/MatrizArtigos'
 import SimplesReforma from './pages/SimplesReforma'
+import ServicosReformaConsulta from './pages/ServicosReformaConsulta'
 
 // Guarda de rota autenticada (exige usuário logado e não renderiza nada do conteúdo antes da validação)
 function RotaAutenticada({ children }: { children: React.ReactNode }) {
@@ -387,6 +388,15 @@ const App = () => (
                     element={
                       <RotaAutenticada>
                         <SimplesReforma />
+                      </RotaAutenticada>
+                    }
+                  />
+                  {/* Serviços na Reforma — Consulta por item LC 116 / NBS (Fatia 1; sem card no hub por ora) */}
+                  <Route
+                    path="/servicos-reforma-consulta"
+                    element={
+                      <RotaAutenticada>
+                        <ServicosReformaConsulta />
                       </RotaAutenticada>
                     }
                   />

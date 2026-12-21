@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T00:32:50.968Z",
+  "generatedAt": "2026-12-21T13:25:12.455Z",
   "collections": [
     {
       "name": "users",
@@ -4770,6 +4770,400 @@
       ],
       "indexes": [
         "CREATE UNIQUE INDEX idx_prazos_simples_reforma_ordem ON prazos_simples_reforma (ordem)"
+      ]
+    },
+    {
+      "name": "cclass_trib_nfse",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "update": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')"
+      },
+      "fields": [
+        {
+          "name": "cst_pai",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cst_descricao",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "codigo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "nome_resumido",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "descricao_completa",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "reducao_ibs",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reducao_cbs",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "base_legal",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "doc_nfe",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "doc_nfce",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "doc_nfse",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "doc_cte",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "vigente_ate",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "link_norma",
+          "type": "url",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "marca",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["CONFIRMADO", "VALIDAR", "SECUNDÁRIO"]
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_cclass_trib_nfse_codigo ON cclass_trib_nfse (codigo)"]
+    },
+    {
+      "name": "itens_lc116_nbs",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "update": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')"
+      },
+      "fields": [
+        {
+          "name": "item_lc116",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "subitem_nbs",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "descricao",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cclass_trib",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tratamento",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "reducao_ibs",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reducao_cbs",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ibs_efetivo_2026",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cbs_efetivo_2027",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "seguranca",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["lista_oficial", "conferir_condicao", "validar_contador", "regra_geral"]
+        },
+        {
+          "name": "condicao",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "outros_cclass_possiveis",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "local_incidencia_ibs",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "varia_por_nbs",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "base_legal",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "chaves_busca",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_itens_lc116_nbs_item ON itens_lc116_nbs (item_lc116)",
+        "CREATE INDEX idx_itens_lc116_nbs_subitem ON itens_lc116_nbs (subitem_nbs)"
+      ]
+    },
+    {
+      "name": "reducoes_servicos_lc214",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "update": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')"
+      },
+      "fields": [
+        {
+          "name": "reducao",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "descricao_servico",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cclass_trib_vinculados",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "condicao",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "artigo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "seguranca",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["lista_oficial", "conferir_condicao", "validar_contador", "regra_geral"]
+        },
+        {
+          "name": "qtd_servicos_tabela",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "marca",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["CONFIRMADO", "VALIDAR"]
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_reducoes_servicos_lc214_artigo ON reducoes_servicos_lc214 (artigo)"
+      ]
+    },
+    {
+      "name": "parametros_servicos_reforma",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "update": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')",
+        "delete": "@request.auth.id != '' && (@request.auth.nivel_acesso = 'master' || @request.auth.nivel_acesso = 'analista' || @request.auth.email = 'marcoschagasdiamond@icloud.com')"
+      },
+      "fields": [
+        {
+          "name": "ano",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cbs",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ibs",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "icms_iss_pct",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "marca",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["CONFIRMADO", "VALIDAR"]
+        },
+        {
+          "name": "observacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_parametros_servicos_reforma_ano ON parametros_servicos_reforma (ano)"
       ]
     }
   ]
