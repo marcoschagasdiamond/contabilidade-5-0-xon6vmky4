@@ -31,6 +31,7 @@ import {
   alvoBuscaCclass,
   alvoBuscaItem,
   casaBuscaServicos,
+  listarTodaBase,
   palavrasServicos,
   sugerirServicos,
   type SugestaoServico,
@@ -41,7 +42,6 @@ interface FichaServico {
   titulo: string
   descricao: string
   cclass: string
->>>>>>>
   nomeCclass?: string
   tratamento: string
   reducaoIbs: number
@@ -288,9 +288,7 @@ export default function ConsultaServicosConteudo({
   // Busca tolerante das fichas (mesmo casamento do autocomplete).
   const fichas: FichaServico[] = useMemo(() => {
     if (!temTermo) return []
-    const porItem = itens.filter((item) =>
-      casaBuscaServicos(termoBusca, alvoBuscaItem(item)),
-    )
+    const porItem = itens.filter((item) => casaBuscaServicos(termoBusca, alvoBuscaItem(item)))
     const porCclass = cclass.filter((c) => casaBuscaServicos(termoBusca, alvoBuscaCclass(c)))
     return [...porItem.map((i) => fichaDoItem(i, cclassPorCodigo)), ...porCclass.map(fichaDoCclass)]
   }, [temTermo, termoBusca, itens, cclass, cclassPorCodigo])
@@ -302,10 +300,7 @@ export default function ConsultaServicosConteudo({
   }
 
   // TODOS os códigos da base, para o estado vazio listar o que existe.
-  const todos: SugestaoServico[] = useMemo(
-    () => sugerirServicos('', itens, cclass) /* vazio por contrato */ || [],
-    [itens, cclass],
-  )
+  const todos: SugestaoServico[] = useMemo(() => listarTodaBase(itens, cclass), [itens, cclass])
 
   return (
     <div className="space-y-6">
@@ -364,9 +359,9 @@ export default function ConsultaServicosConteudo({
               O código “{termoBusca.trim()}” não está na carga atual.
             </p>
             <p className="text-sm text-gray-600">
-              A base de referência do sistema traz 12 códigos cClassTrib e 4 itens da LC 116 × NBS
-              — ela é parcial e ainda está sendo completada. Estes são os códigos disponíveis
-              agora (clique para abrir a ficha):
+              A base de referência do sistema traz 12 códigos cClassTrib e 4 itens da LC 116 × NBS —
+              ela é parcial e ainda está sendo completada. Estes são os códigos disponíveis agora
+              (clique para abrir a ficha):
             </p>
             <div className="flex justify-center">
               <GradeSugestoes sugestoes={todos} onEscolher={escolherSugestao} />

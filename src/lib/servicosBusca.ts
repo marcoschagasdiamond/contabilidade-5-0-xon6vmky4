@@ -47,7 +47,7 @@ function casaTermoComAlvo(termo: string, alvoNormalizado: string, alvoDigitos: s
 }
 
 /** Alvo de busca de um item LC 116 × NBS (campos concatenados + só-dígitos). */
-function alvoItem(item: ItemLc116Nbs): { texto: string; digitos: string } {
+export function alvoBuscaItem(item: ItemLc116Nbs): { texto: string; digitos: string } {
   const texto = normalizarParaBusca(
     [item.item_lc116, item.subitem_nbs, item.descricao, item.chaves_busca, item.cclass_trib]
       .filter(Boolean)
@@ -60,7 +60,7 @@ function alvoItem(item: ItemLc116Nbs): { texto: string; digitos: string } {
 }
 
 /** Alvo de busca de um cClassTrib (código, nome, descrição, CST pai). */
-function alvoCclass(c: CClassTribNfse): { texto: string; digitos: string } {
+export function alvoBuscaCclass(c: CClassTribNfse): { texto: string; digitos: string } {
   return {
     texto: normalizarParaBusca(
       [c.codigo, c.nome_resumido, c.descricao_completa, c.cst_descricao, c.base_legal]
@@ -137,8 +137,8 @@ export function sugerirServicos(
   const palavras = palavrasServicos(termo)
   if (palavras.length === 0) return []
 
-  const casadosItens = itens.filter((item) => casa(termo, alvoItem(item), palavras))
-  const casadosCclass = cclass.filter((c) => casa(termo, alvoCclass(c), palavras))
+  const casadosItens = itens.filter((item) => casaBuscaServicos(termo, alvoBuscaItem(item)))
+  const casadosCclass = cclass.filter((c) => casaBuscaServicos(termo, alvoBuscaCclass(c)))
 
   // Exato em dígitos (ex.: "103" → 1.03; "200056") sobe para o topo.
   const termoDig = soDigitos(normalizarParaBusca(termo))
@@ -159,4 +159,13 @@ export function sugerirServicos(
     .sort((a, b) => a.ordem - b.ordem)
     .slice(0, limite)
     .map((x) => x.s)
+}
+
+/**
+ * TODA a base como chips clicáveis (estado vazio da Consulta): itens LC 116 ×
+ * NBS primeiro, depois os cClassTrib por código. `sugerirServicos('', …)`
+ * devolve [] por contrato — a listagem completa é ESTA função.
+ */
+export function listarTodaBase(itens: ItemLc116Nbs[], cclass: CClassTribNfse[]): SugestaoServico[] {
+  return [...itens.map(sugestaoDoItem), ...cclass.map(sugestaoDoCclass)]
 }

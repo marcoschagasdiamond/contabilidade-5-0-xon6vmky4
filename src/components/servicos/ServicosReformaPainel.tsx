@@ -13,6 +13,7 @@
  */
 import { useEffect, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import pb from '@/lib/pocketbase/client'
 import { Card, CardContent } from '@/components/ui/card'
 import NavegacaoServicosReforma from '@/components/servicos/NavegacaoServicosReforma'
 import type { SecaoServicos } from '@/components/servicos/NavegacaoServicosReforma'
@@ -41,9 +42,15 @@ interface Props {
   secaoInicial?: SecaoServicos | null
   /** Página standalone: persiste a seção na URL. Ausente no módulo embutido. */
   onTrocarSecao?: (secao: SecaoServicos) => void
+  /** Página standalone: navega a /login quando a sessão não traz as tabelas. */
+  onPedirLogin?: () => void
 }
 
-export default function ServicosReformaPainel({ secaoInicial = null, onTrocarSecao }: Props) {
+export default function ServicosReformaPainel({
+  secaoInicial = null,
+  onTrocarSecao,
+  onPedirLogin,
+}: Props) {
   const [secao, setSecao] = useState<SecaoServicos>(secaoValida(secaoInicial))
   const [termoBusca, setTermoBusca] = useState('')
   const [itens, setItens] = useState<ItemLc116Nbs[]>([])
@@ -51,6 +58,8 @@ export default function ServicosReformaPainel({ secaoInicial = null, onTrocarSec
   const [reducoes, setReducoes] = useState<ReducaoServicosLc214[]>([])
   const [parametros, setParametros] = useState<ParametroAno[]>([])
   const [carregando, setCarregando] = useState(true)
+  /** true quando as tabelas vieram vazias por sessão/falha (≠ base parcial). */
+  const [falhaCarregamento, setFalhaCarregamento] = useState(false)
 
   useEffect(() => {
     if (secaoInicial) setSecao(secaoValida(secaoInicial))
@@ -70,12 +79,31 @@ export default function ServicosReformaPainel({ secaoInicial = null, onTrocarSec
       setItens(i)
       setReducoes(r)
       setParametros(p)
+      // GOTCHA DE SESSÃO (listarColecao em services/servicosReforma.ts): sem
+      // token, PocketBase responde 200 com ZERO itens — não é erro do catch.
+      // Base parcial POR DESENHO tem 12 cClassTrib + 4 itens; vazio COM a
+      // sessão ausente/expirada é falha de carregamento.
+      setFalhaCarregamento(c.length === 0 && i.length === 0 && !pb.authStore.isValid)
       setCarregando(false)
     })()
     return () => {
       vivo = false
     }
   }, [])
+
+  // Embutida na Calculadora (sem onPedirLogin): o botão do aviso recarrega as
+  // coleções em vez de navegar — a URL lá é da Calculadora.
+  const recarregarTabelas = () => {
+    setCarregando(true)
+    setFalhaCarregamento(false)
+    ;(async () => {
+      const [c, i] = await Promise.all([listarCClassTribNfse(), listarItensLc116Nbs()])
+      setCclass(c)
+      setItens(i)
+      setFalhaCarregamento(c.length === 0 && i.length === 0 && !pb.authStore.isValid)
+      setCarregando(false)
+    })()
+  }
 
   const trocarSecao = (s: SecaoServicos) => {
     setSecao(s)
@@ -107,6 +135,8 @@ export default function ServicosReformaPainel({ secaoInicial = null, onTrocarSec
             parametros={parametros}
             carregando={carregando}
             reducoes={reducoes}
+            falhaCarregamento={falhaCarregamento}
+            onPedirLogin={onPedirLogin ?? recarregarTabelas}
           />
           <TabelasServicos cclass={cclass} reducoes={reducoes} carregando={carregando} />
         </>
