@@ -62,6 +62,8 @@ import Modulo6Dashboard from '@/components/calculadora/Modulo6Dashboard'
 import ModuloDesoneracao from '@/components/calculadora/ModuloDesoneracao'
 import SimplesReformaConteudo from '@/components/simplesReforma/SimplesReformaConteudo'
 import AlertaPrazosSimples from '@/components/simplesReforma/AlertaPrazosSimples'
+import ServicosReformaPainel from '@/components/servicos/ServicosReformaPainel'
+import { Receipt } from 'lucide-react'
 
 type ModuloId =
   | 'modulo1'
@@ -72,6 +74,7 @@ type ModuloId =
   | 'modulo6'
   | 'desoneracao'
   | 'simples-reforma'
+  | 'servicos-reforma'
 
 interface NavItem {
   id: ModuloId
@@ -137,6 +140,13 @@ const MODULOS_NAV: NavItem[] = [
     titulo: 'Simples na Reforma',
     subtitulo: 'DAS 2027 e Simples × Regular',
     icon: Landmark,
+  },
+  {
+    id: 'servicos-reforma',
+    numero: '%',
+    titulo: 'Serviços na Reforma',
+    subtitulo: 'cClassTrib, NBS e reduções IBS/CBS',
+    icon: Receipt,
   },
 ]
 
@@ -922,6 +932,7 @@ function CalculadoraConteudo() {
                 }}
               />
             )}
+            {moduloAtivo === 'servicos-reforma' && <ServicosReformaPainel />}
 
             {/* AVISO LEGAL E PREMISSAS */}
             <div className="mt-12 p-5 rounded-2xl bg-slate-100/80 border border-slate-200 text-slate-600 text-xs space-y-2">
