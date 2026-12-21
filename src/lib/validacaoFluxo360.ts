@@ -6,6 +6,12 @@
  * Resultado (auditoria v1): nenhuma quebra pontual no fluxo do 360 —
  * persistência grava user_id/cliente_id, consolidação nunca lança (fallbacks
  * por CNPJ/nome) e o botão de reinício navega limpo a /diagnostico-360.
+ *
+ * NOTA v0.0.589: o 404 tabelas_anexos_simples dos logs veio de um build antigo
+ * (assinatura perPage=50 + filter anexo/faixa que não existe mais no código).
+ * O código atual lê as coleções corretas simples_reforma_anexos /
+ * simples_reforma_faixas (migração 0116, serviço src/services/simplesReforma.ts),
+ * degrada com estado vazio elegante e não gera mais esse 404.
  */
 
 export type StatusEtapa = 'OK' | 'COM_RESSALVA' | 'QUEBRADO'
@@ -57,7 +63,7 @@ export const VALIDACAO_360: EtapaValidacao360[] = [
     etapa: '7. Logs de runtime',
     status: 'COM_RESSALVA',
     evidencia:
-      'Nenhum 4xx/5xx em /diagnostico*. Fora de escopo: 404 tabelas_anexos_simples (coleção ausente) e 400 POST simulacoes_calculadora — estruturais, reportados sem reconstrução.',
+      'Nenhum 4xx/5xx em /diagnostico*. O 404 tabelas_anexos_simples era de build antigo — o código atual usa simples_reforma_anexos/faixas (0116), sem esse 404. 400 POST simulacoes_calculadora: tratado à parte (v0.0.588).',
   },
 ]
 
