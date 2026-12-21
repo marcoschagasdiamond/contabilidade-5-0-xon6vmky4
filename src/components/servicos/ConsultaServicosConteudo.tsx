@@ -4,30 +4,44 @@
  * das 4 coleções entre as 3 seções.
  *
  * Busca unificada por item da LC 116, subitem da NBS ou código cClassTrib
- * (000001, 200027, 200056…). A ficha mostra cClassTrib, tratamento, reduções
- * IBS/CBS SEPARADAS, condição/o que conferir, local de incidência do IBS, base
- * legal com link, marca de segurança (chip compartilhado) e simulação de valor
- * com seletor de ano 2026–2033 (componente SimulacaoValor).
+ * (000001, 200027, 200056…) com AUTOCOMPLETE (dropdown de sugestões clicáveis)
+ * e BUSCA TOLERANTE (ignora pontuação de código, acentos e caixa — lib
+ * servicosBusca.ts, compartilhada com o padrão matrizArtigos.ts).
+ *
+ * Estado vazio honesto: se o termo não casa nada, a tela diz que o código não
+ * está na carga atual (12 cClassTrib + 4 itens LC 116 × NBS) e LISTA o que
+ * existe como chips clicáveis — sem resposta vazia em silêncio. Se as tabelas
+ * vierem VAZIAS (sessão expirada/falha de carregamento), mostra aviso de
+ * sessão (distingue do caso "base parcial").
  *
  * Contrato: motor puro em src/lib/servicosReforma.ts (calcularServico) +
  * leitura PocketBase em src/services/servicosReforma.ts (listar e buscar).
  */
 import { useMemo } from 'react'
+import { LogIn } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import ChipSeguranca from '@/components/servicos/ChipSeguranca'
+import AutocompleteServicos from '@/components/servicos/AutocompleteServicos'
 import { SimulacaoValor } from '@/components/servicos/SimulacaoValor'
 import { type CClassTribNfse, type ReducaoServicosLc214 } from '@/services/servicosReforma'
 import type { ItemLc116Nbs, ParametroAno, SegurancaFicha } from '@/lib/servicosReforma'
 import { fmtPct } from '@/lib/servicosReforma'
-import { normalizarParaBusca } from '@/services/matrizArtigos'
+import {
+  alvoBuscaCclass,
+  alvoBuscaItem,
+  casaBuscaServicos,
+  palavrasServicos,
+  sugerirServicos,
+  type SugestaoServico,
+} from '@/lib/servicosBusca'
 
 /** Ficha unificada: vem de um item da matriz ou diretamente de um cClassTrib. */
 interface FichaServico {
   titulo: string
   descricao: string
   cclass: string
+>>>>>>>
   nomeCclass?: string
   tratamento: string
   reducaoIbs: number
@@ -206,6 +220,32 @@ function ListaReducoes({ reducoes }: { reducoes: ReducaoServicosLc214[] }) {
   )
 }
 
+/** Chips clicáveis: lista o que EXISTE na base (autocomplete/estado vazio). */
+function GradeSugestoes({
+  sugestoes,
+  onEscolher,
+}: {
+  sugestoes: SugestaoServico[]
+  onEscolher: (s: SugestaoServico) => void
+}) {
+  return (
+    <ul className="flex flex-wrap gap-2" aria-label="Códigos disponíveis na base atual">
+      {sugestoes.map((s) => (
+        <li key={s.id}>
+          <button
+            type="button"
+            onClick={() => onEscolher(s)}
+            title={s.detalhe}
+            className="max-w-full truncate rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-800 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            {s.rotulo}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 interface PropsConsulta {
   termoBusca: string
   onTermoBuscaChange: (v: string) => void
@@ -214,6 +254,10 @@ interface PropsConsulta {
   parametros: ParametroAno[]
   carregando: boolean
   reducoes: ReducaoServicosLc214[]
+  /** true quando a base veio vazia por sessão/falha (≠ base parcial). */
+  falhaCarregamento: boolean
+  /** Standalone: abre /login; embutida na Calculadora: recarrega as tabelas. */
+  onPedirLogin?: () => void
 }
 
 export default function ConsultaServicosConteudo({
@@ -224,6 +268,8 @@ export default function ConsultaServicosConteudo({
   parametros,
   carregando,
   reducoes,
+  falhaCarregamento,
+  onPedirLogin,
 }: PropsConsulta) {
   const cclassPorCodigo = useMemo(() => {
     const mapa = new Map<string, CClassTribNfse>()
@@ -231,48 +277,35 @@ export default function ConsultaServicosConteudo({
     return mapa
   }, [cclass])
 
-  const palavras = useMemo(
-    () =>
-      normalizarParaBusca(termoBusca)
-        .split(' ')
-        .filter((p) => p.length > 0),
-    [termoBusca],
+  const temTermo = palavrasServicos(termoBusca).length > 0
+
+  // Autocomplete: sugestões clicáveis enquanto digita.
+  const sugestoes = useMemo(
+    () => sugerirServicos(termoBusca, itens, cclass),
+    [termoBusca, itens, cclass],
   )
 
-  // Busca unificada: itens da matriz (item LC 116, NBS, descrição, chaves) E
-  // códigos cClassTrib (por código, nome ou descrição).
+  // Busca tolerante das fichas (mesmo casamento do autocomplete).
   const fichas: FichaServico[] = useMemo(() => {
-    if (palavras.length === 0) return []
-    const alvo = (s: string) => normalizarParaBusca(s)
-    const casa = (texto: string) => {
-      const t = alvo(texto)
-      return palavras.every((p) => t.includes(p))
-    }
+    if (!temTermo) return []
     const porItem = itens.filter((item) =>
-      casa(
-        [
-          item.item_lc116,
-          item.subitem_nbs,
-          item.descricao,
-          item.chaves_busca,
-          item.tratamento,
-          item.cclass_trib,
-        ]
-          .filter(Boolean)
-          .join(' '),
-      ),
+      casaBuscaServicos(termoBusca, alvoBuscaItem(item)),
     )
-    const porCclass = cclass.filter((c) =>
-      casa(
-        [c.codigo, c.nome_resumido, c.descricao_completa, c.cst_descricao, c.base_legal]
-          .filter(Boolean)
-          .join(' '),
-      ),
-    )
+    const porCclass = cclass.filter((c) => casaBuscaServicos(termoBusca, alvoBuscaCclass(c)))
     return [...porItem.map((i) => fichaDoItem(i, cclassPorCodigo)), ...porCclass.map(fichaDoCclass)]
-  }, [palavras, itens, cclass, cclassPorCodigo])
+  }, [temTermo, termoBusca, itens, cclass, cclassPorCodigo])
 
   const ficha = fichas[0] ?? null
+
+  const escolherSugestao = (s: SugestaoServico) => {
+    onTermoBuscaChange(s.termoAbrir)
+  }
+
+  // TODOS os códigos da base, para o estado vazio listar o que existe.
+  const todos: SugestaoServico[] = useMemo(
+    () => sugerirServicos('', itens, cclass) /* vazio por contrato */ || [],
+    [itens, cclass],
+  )
 
   return (
     <div className="space-y-6">
@@ -282,29 +315,69 @@ export default function ConsultaServicosConteudo({
         </CardHeader>
         <CardContent className="space-y-2">
           <Label htmlFor="busca-servicos">Item LC 116, código NBS ou cClassTrib</Label>
-          <Input
+          <AutocompleteServicos
             id="busca-servicos"
-            placeholder="Ex.: 1.03, 010303110000, 200056, hotelaria…"
-            value={termoBusca}
-            onChange={(e) => onTermoBuscaChange(e.target.value)}
-            autoComplete="off"
+            valor={termoBusca}
+            onValorChange={onTermoBuscaChange}
+            sugestoes={sugestoes}
+            carregando={carregando}
+            onEscolher={escolherSugestao}
           />
           <p className="text-xs text-gray-500">
             {carregando
               ? 'Carregando tabelas…'
-              : `${fichas.length} resultado(s) — a ficha mostra o primeiro; afine a busca se necessário.`}
+              : temTermo
+                ? `${fichas.length} resultado(s) — a ficha mostra o primeiro; afine a busca se necessário.`
+                : 'Digite parte do código (com ou sem pontos) ou uma palavra da descrição — as sugestões aparecem abaixo.'}
           </p>
         </CardContent>
       </Card>
 
       {ficha ? (
         <Ficha ficha={ficha} parametros={parametros} />
+      ) : carregando ? null : falhaCarregamento ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+            <LogIn className="h-8 w-8 text-amber-600" aria-hidden="true" />
+            <p className="text-base font-semibold text-gray-800">
+              Tabelas não carregadas — sua sessão pode ter expirado
+            </p>
+            <p className="max-w-md text-sm text-gray-600">
+              A consulta precisa das tabelas cClassTrib e LC 116 × NBS, que só carregam com você
+              logado. Entre novamente para buscar códigos e ver as fichas.
+            </p>
+            {onPedirLogin ? (
+              <button
+                type="button"
+                onClick={onPedirLogin}
+                className="rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                Entrar / recarregar tabelas
+              </button>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : temTermo && fichas.length === 0 ? (
+        <Card>
+          <CardContent className="space-y-4 py-8 text-center">
+            <p className="text-sm font-semibold text-gray-800">
+              O código “{termoBusca.trim()}” não está na carga atual.
+            </p>
+            <p className="text-sm text-gray-600">
+              A base de referência do sistema traz 12 códigos cClassTrib e 4 itens da LC 116 × NBS
+              — ela é parcial e ainda está sendo completada. Estes são os códigos disponíveis
+              agora (clique para abrir a ficha):
+            </p>
+            <div className="flex justify-center">
+              <GradeSugestoes sugestoes={todos} onEscolher={escolherSugestao} />
+            </div>
+          </CardContent>
+        </Card>
       ) : (
         <Card>
           <CardContent className="py-8 text-center text-gray-500">
-            {termoBusca.trim()
-              ? 'Nada encontrado — tente o item da LC 116 (ex. 1.03), o código NBS (ex. 010303110000), o cClassTrib (ex. 200056) ou uma palavra da descrição.'
-              : 'Digite um item da LC 116, um código NBS ou um cClassTrib para ver a ficha completa com simulação.'}
+            Digite um item da LC 116, um código NBS ou um cClassTrib para ver a ficha completa com
+            simulação.
           </CardContent>
         </Card>
       )}
