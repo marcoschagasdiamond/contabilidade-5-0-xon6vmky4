@@ -9,11 +9,13 @@
  */
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { AlertTriangle } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import NavegacaoServicosReforma from '@/components/servicos/NavegacaoServicosReforma'
 import ConsultaServicosConteudo from '@/components/servicos/ConsultaServicosConteudo'
 import MeusServicos from '@/components/servicos/ServicosReformaMeusServicos'
 import ServicosReformaCalculadora from '@/components/servicos/ServicosReformaCalculadora'
+import TabelasServicos from '@/components/servicos/TabelasServicos'
 import {
   listarCClassTribNfse,
   listarItensLc116Nbs,
@@ -80,11 +82,14 @@ export default function ServicosReformaConsulta() {
           onTrocar={(s) => setSearchParams({ secao: s }, { replace: true })}
         />
 
-        <Card>
-          <CardContent className="text-sm text-gray-600">
-            <strong>Uso responsável:</strong> este módulo é apoio de conferência — as situações
-            marcadas “Validar” / “Conferir condição” precisam ser confirmadas com o contador
-            responsável antes de qualquer decisão fiscal.
+        <Card className="border-amber-300 bg-amber-50">
+          <CardContent className="flex items-start gap-3 text-sm text-amber-900">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+            <p>
+              <strong>Uso responsável:</strong> antes de parametrizar o sistema ou emitir NFS-e,
+              valide os enquadramentos com o contador responsável. Não prometemos economia nem
+              resultado.
+            </p>
           </CardContent>
         </Card>
 
@@ -98,6 +103,10 @@ export default function ServicosReformaConsulta() {
             carregando={carregando}
             reducoes={reducoes}
           />
+        ) : null}
+
+        {secao === 'consulta' ? (
+          <TabelasServicos cclass={cclass} reducoes={reducoes} carregando={carregando} />
         ) : null}
 
         {secao === 'meus-servicos' ? (

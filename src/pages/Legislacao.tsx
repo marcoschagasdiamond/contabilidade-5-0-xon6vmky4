@@ -159,6 +159,20 @@ const NORMAS_CHAVE_REFORMA: NormaChaveReforma[] = [
       'https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/erc2026/emc143.htm',
   },
   {
+    id: 'resolucao-senado-61-2026',
+    pilar: 'Alíquotas de referência',
+    titulo: 'Resolução do Senado nº 61/2026 — CBS de referência de 2027',
+    tipo: 'Resolução do Senado',
+    numero: '61/2026',
+    ano: 2026,
+    orgao: 'Senado Federal',
+    tributo: 'CBS',
+    dataPublicacao: '2026',
+    ementa:
+      'Fixa a alíquota de REFERÊNCIA da CBS em 10,5% para 2027 (primeiro ano de vigência plena, com IBS ainda em transição). A LC 214/2025, art. 347, determina a redução proporcional de 0,1 ponto percentual na CBS em 2027 — resultando em CBS efetiva de 10,4% e IBS de 0,1% no ano. É essa base (CBS 10,4% + IBS 0,1%) que alimenta a calculadora de serviços e as simulações de 2027 do sistema.',
+    linkOficial: 'https://www25.senado.leg.br/web/atividade/materias/-/materia/163871',
+  },
+  {
     id: 'resolucao-cgsn-196-2026',
     pilar: 'Regulamentação do Simples Nacional (CGSN)',
     titulo: 'Resolução CGSN nº 196/2026 — Opção pelo regime regular na CBS/IBS',

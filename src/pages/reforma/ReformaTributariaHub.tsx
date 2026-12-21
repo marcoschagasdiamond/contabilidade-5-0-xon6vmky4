@@ -424,6 +424,48 @@ export default function ReformaTributariaHub() {
               </span>
             </div>
           </Link>
+          {/* Serviços na Reforma — card da Fatia 3: cClassTrib, triagem e calculadora
+              de serviço (coleções cclass_trib_nfse / itens_lc116_nbs /
+              reducoes_servicos_lc214 / parametros_servicos_reforma, migração 0119). */}
+          <Link
+            to="/servicos-reforma-consulta"
+            className="group relative flex flex-col justify-between p-6 sm:p-7 rounded-2xl bg-white border border-slate-200 hover:border-[#D4AF37] shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1 overflow-hidden"
+          >
+            <div className="absolute top-0 left-0 right-0 h-1.5 bg-slate-100 group-hover:bg-gradient-to-r group-hover:from-[#D4AF37] group-hover:to-[#07132B] transition-all" />
+
+            <div>
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="w-12 h-12 rounded-xl bg-[#07132B] flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
+                  <FileText className="w-6 h-6 text-[#D4AF37]" />
+                </div>
+                <span className="text-[11px] font-extrabold text-[#D4AF37] uppercase tracking-wider bg-[#07132B] px-2.5 py-0.5 rounded-md">
+                  Serviços na Reforma
+                </span>
+              </div>
+
+              <h3 className="text-lg font-heading font-extrabold text-[#07132B] group-hover:text-[#1A365D] transition-colors leading-snug">
+                Serviços na Reforma
+              </h3>
+              <p className="text-xs font-semibold text-[#D4AF37] mt-1 mb-3">
+                cClassTrib e reduções da LC 214/2025
+              </p>
+
+              <p className="text-sm text-slate-600 leading-relaxed mb-6">
+                Consulta por código cClassTrib, tabela de reduções da LC 214 para serviços e
+                calculadora por faixa — IBS e CBS com reduções separadas, 2026–2033
+              </p>
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-400 group-hover:text-[#07132B] transition-colors">
+                Base 2026-2033 · Res. Senado 61/2026
+              </span>
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#07132B] group-hover:text-[#D4AF37] group-hover:translate-x-1 transition-all">
+                Abrir módulo
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          </Link>
         </div>
       </div>
 
