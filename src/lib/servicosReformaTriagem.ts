@@ -60,7 +60,13 @@ const ROTULO_TIPO: Record<OrigemFicha, string> = {
   cclass_trib: 'cClassTrib',
 }
 
-export const rotuloTipo = (o: OrigemFicha) => ROTULO_TIPO[o]
+/**
+ * Rótulo do tipo de origem, tolerante: `tipo` é opcional em LinhaResultado
+ * (linhas "não encontrado" e dados inesperados do banco podem chegar sem ele),
+ * e um valor desconhecido não pode derrubar a página com exceção de render.
+ */
+export const rotuloTipo = (o: OrigemFicha | undefined | null): string =>
+  (o && ROTULO_TIPO[o]) || 'Origem não informada'
 
 /** Rótulo curto da situação da linha (coluna "Situação" da planilha). */
 export function rotuloSituacao(ficha: FichaServico): string {

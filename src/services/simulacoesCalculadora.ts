@@ -139,6 +139,37 @@ function recordToSimulacao(rec: PocketBaseSimulacaoRecord): SimulacaoCalculadora
 }
 
 // ==========================================
+// SANITIZAÇÃO DO PAYLOAD (PocketBase)
+// Campo JSON required rejeita null, {} e [] com 400 "Failed to create
+// record" — nunca enviar vazio: usa objeto com marcador (mesma correção
+// do autosave das Configurações, v0.0.589).
+// ==========================================
+
+function jsonNaoVazio(valor: unknown, marcador: string): unknown {
+  if (valor === null || valor === undefined) return { _marcador: marcador }
+  if (Array.isArray(valor) && valor.length === 0) return { _marcador: marcador }
+  if (typeof valor === 'object' && Object.keys(valor).length === 0) return { _marcador: marcador }
+  return valor
+}
+
+/** Number da coleção: PocketBase rejeita string/NaN — sanitiza antes do create/update. */
+export function numOuZero(...valores: unknown[]): number {
+  const paraNumero = (v: unknown): number => {
+    if (typeof v === 'number' && Number.isFinite(v)) return v
+    if (typeof v === 'string' && v.trim() !== '') {
+      const n = Number(v.replace(/\./g, '').replace(',', '.'))
+      if (Number.isFinite(n)) return n
+    }
+    return 0
+  }
+  for (const v of valores) {
+    if (typeof v === 'number' && Number.isFinite(v)) return v
+    if (v !== undefined && v !== null && v !== '') return paraNumero(v)
+  }
+  return 0
+}
+
+// ==========================================
 // OPERAÇÕES UNIFICADAS (POCKETBASE COM FALLBACK)
 // ==========================================
 
@@ -164,30 +195,17 @@ export async function salvarSimulacao(dados: {
       // 400 "Failed to create record". faturamentoMensal pode chegar como string
       // de perfil importado (DadosEmpresa) — sanitiza ANTES do create; NaN vira 0
       // (campo opcional) em vez de rejeitar o registro inteiro.
-      const paraNumero = (v: unknown): number => {
-        if (typeof v === 'number' && Number.isFinite(v)) return v
-        if (typeof v === 'string' && v.trim() !== '') {
-          const n = Number(v.replace(/\./g, '').replace(',', '.'))
-          if (Number.isFinite(n)) return n
-        }
-        return 0
-      }
-      const numOuZero = (...valores: unknown[]): number => {
-        for (const v of valores) {
-          if (typeof v === 'number' && Number.isFinite(v)) return v
-          if (v !== undefined && v !== null && v !== '') return paraNumero(v)
-        }
-        return 0
-      }
-
       const payload: Record<string, any> = {
         user_id: effectiveUserId,
         cliente_id: dados.clienteId || '',
-        nome: dados.nome.trim(),
+        // nome é required: nunca enviar vazio (ex. nome só de espaços) — evita 400
+        nome: dados.nome.trim() || 'Simulação sem nome',
         empresa: dados.empresa || dados.parametros.empresa || '',
         cnpj: dados.cnpj || dados.parametros.cnpj || '',
-        parametros_json: dados.parametros,
-        resultados_json: dados.resultados,
+        // JSON required: PocketBase rejeita {} / [] / null com 400 — mesmos
+        // marcadores do autosave das Configurações (v0.0.589).
+        parametros_json: jsonNaoVazio(dados.parametros, 'parametros-vazios'),
+        resultados_json: jsonNaoVazio(dados.resultados, 'resultados-vazios'),
         regime_recomendado: String(dados.resultados.resultadoDashboard.regimeRecomendado || ''),
         economia_anual: numOuZero(dados.resultados.resultadoDashboard.economiaAnualProjetada),
         aliquota_efetiva: numOuZero(dados.resultados.resultadoDashboard.aliquotaEfetivaNova),
@@ -637,12 +655,14 @@ export async function atualizarParametrosSimulacao(
         nome: nomeFinal,
         empresa: empresaFinal,
         cnpj: cnpjFinal,
-        parametros_json: novosParametros,
-        resultados_json: novosResultados,
-        regime_recomendado: novosResultados.resultadoDashboard.regimeRecomendado,
-        economia_anual: novosResultados.resultadoDashboard.economiaAnualProjetada,
-        aliquota_efetiva: novosResultados.resultadoDashboard.aliquotaEfetivaNova,
-        faturamento_mensal: novosParametros.faturamentoMensal,
+        // JSON required: PocketBase rejeita {} / [] / null com 400 — mesmos
+        // marcadores do autosave das Configurações (v0.0.589).
+        parametros_json: jsonNaoVazio(novosParametros, 'parametros-vazios'),
+        resultados_json: jsonNaoVazio(novosResultados, 'resultados-vazios'),
+        regime_recomendado: novosResultados.resultadoDashboard.regimeRecomendado || '',
+        economia_anual: numOuZero(novosResultados.resultadoDashboard.economiaAnualProjetada),
+        aliquota_efetiva: numOuZero(novosResultados.resultadoDashboard.aliquotaEfetivaNova),
+        faturamento_mensal: numOuZero(novosParametros.faturamentoMensal),
       }
 
       const rec = await pb

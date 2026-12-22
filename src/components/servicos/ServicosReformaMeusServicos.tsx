@@ -233,7 +233,7 @@ export default function MeusServicos({ itens, cclass, parametros, carregando }: 
                           <TableCell className="max-w-64 text-sm">{oQueConferir(ficha)}</TableCell>
                           <TableCell className="font-mono text-xs">{ficha.cclass}</TableCell>
                           <TableCell className="max-w-56 text-xs">{ficha.baseLegal}</TableCell>
-                          <TableCell className="text-sm">{rotuloTipo(l.tipo!)}</TableCell>
+                          <TableCell className="text-sm">{rotuloTipo(l.tipo)}</TableCell>
                           <TableCell>
                             <ChipSeguranca seguranca={ficha.seguranca} />
                           </TableCell>
