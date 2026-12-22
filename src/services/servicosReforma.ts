@@ -20,6 +20,7 @@
  * (minúsculas, sem diacríticos, palavras como conjunção) — regra pedida.
  */
 import pb from '@/lib/pocketbase/client'
+import { restaurarAuthStoreDoStorage, aguardarHidratacaoSessao } from '@/lib/sessaoPocketBase'
 import type {
   ItemLc116Nbs,
   ParametroAno,
@@ -169,7 +170,18 @@ function normalizarLista<T>(
 }
 
 async function listarColecao(colecao: string, sort: string): Promise<Record<string, unknown>[]> {
-  if (!pb.authStore.token) return []
+  // CORTE CEDO com restauração de sessão (bug v0.0.60x: guard enxergava a
+  // sessão mas o authStore do PocketBase estava vazio e as requisições nem
+  // saíam do navegador). Se o authStore está sem token mas o localStorage tem
+  // a sessão persistida do SDK, recoloca token+model no authStore ANTES de
+  // desistir — e se ainda não houver nada, espera a hidratação uma vez.
+  if (!pb.authStore.token) {
+    if (!restaurarAuthStoreDoStorage()) {
+      await aguardarHidratacaoSessao()
+      if (!restaurarAuthStoreDoStorage()) return []
+    }
+    if (!pb.authStore.token) return []
+  }
   try {
     const lista: Record<string, unknown>[] = []
     let pagina = 1

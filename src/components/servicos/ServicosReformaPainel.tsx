@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
+import { restaurarAuthStoreDoStorage } from '@/lib/sessaoPocketBase'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import NavegacaoServicosReforma from '@/components/servicos/NavegacaoServicosReforma'
@@ -83,6 +84,10 @@ export default function ServicosReformaPainel({
     const vivo = estaVivo ?? (() => true)
     setCarregando(true)
     setFalhaCarregamento(false)
+    // ALINHAMENTO DE SESSÃO (bug v0.0.60x): a sessão que o guard vê (AuthContext)
+    // precisa estar no authStore do PocketBase antes da 1ª leitura das coleções —
+    // sem isso listarColecao() corta cedo e as requisições nem saem do navegador.
+    restaurarAuthStoreDoStorage()
     try {
       const [c, i, r, p] = await Promise.all([
         listarCClassTribNfse(),
@@ -137,6 +142,10 @@ export default function ServicosReformaPainel({
   // sessão realmente acabou, quem tem rotaRetorno (standalone) manda para
   // /login?redirect=<rotaRetorno>, e o Login devolve à origem após entrar.
   const entrarRecarregar = useCallback(async () => {
+    // Alinha o authStore com a sessão persistida ANTES de decidir que ela acabou
+    // (mesma dessincronização do carregamento inicial — sem isso, um usuário
+    // logado seria mandado para /login sem motivo).
+    restaurarAuthStoreDoStorage()
     if (!pb.authStore.isValid) {
       // Sessão realmente ausente/expirada: vai ao Login com retorno à origem
       // (a página passa rotaRetorno; o Login volta ao módulo após entrar).
