@@ -10,7 +10,7 @@
  * Página standalone (Layout.tsx é wrapper sem children) — usa min-h-dvh
  * pt-24 sm:pt-28 no próprio root, como SimplesReforma.tsx.
  */
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import ServicosReformaPainel, { secaoValida } from '@/components/servicos/ServicosReformaPainel'
 import type { SecaoServicos } from '@/components/servicos/NavegacaoServicosReforma'
 
@@ -18,7 +18,6 @@ export type { SecaoServicos }
 
 export default function ServicosReformaConsulta() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const navigate = useNavigate()
   const secao = secaoValida(searchParams.get('secao'))
 
   return (
@@ -35,7 +34,7 @@ export default function ServicosReformaConsulta() {
         <ServicosReformaPainel
           secaoInicial={secao}
           onTrocarSecao={(s) => setSearchParams({ secao: s }, { replace: true })}
-          onPedirLogin={() => navigate('/login')}
+          rotaRetorno="/servicos-reforma-consulta"
         />
       </div>
     </div>

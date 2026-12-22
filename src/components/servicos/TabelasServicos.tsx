@@ -11,7 +11,9 @@
  * família de telas — padrão SelectAcaoChecklist).
  */
 import { useMemo, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { CClassTribNfse, ReducaoServicosLc214 } from '@/services/servicosReforma'
@@ -55,7 +57,7 @@ function NotaBaseParcial({ quantidade }: { quantidade: number }) {
   )
 }
 
-function EstadoVazio({ colecao }: { colecao: string }) {
+function EstadoVazio({ colecao, onRecarregar }: { colecao: string; onRecarregar?: () => void }) {
   return (
     <div className="rounded-lg bg-amber-50 border border-amber-200 px-4 py-6 text-center">
       <p className="text-sm font-semibold text-amber-900">
@@ -65,6 +67,12 @@ function EstadoVazio({ colecao }: { colecao: string }) {
         A tabela pode estar em carga ou indisponível neste momento — valide os enquadramentos com o
         contador responsável antes de qualquer decisão fiscal.
       </p>
+      {onRecarregar ? (
+        <Button size="sm" variant="outline" className="mt-3" onClick={onRecarregar}>
+          <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
+          Entrar / recarregar tabelas
+        </Button>
+      ) : null}
     </div>
   )
 }
@@ -73,7 +81,15 @@ function formatarReducao(v: number): string {
   return v > 0 ? `${v.toFixed(0)}%` : '—'
 }
 
-function TabelaCClassTrib({ lista, carregando }: { lista: CClassTribNfse[]; carregando: boolean }) {
+function TabelaCClassTrib({
+  lista,
+  carregando,
+  onRecarregar,
+}: {
+  lista: CClassTribNfse[]
+  carregando: boolean
+  onRecarregar?: () => void
+}) {
   const [busca, setBusca] = useState('')
   const [cstPai, setCstPai] = useState('TODOS')
   const [filtroReducao, setFiltroReducao] = useState('TODAS')
@@ -168,7 +184,7 @@ function TabelaCClassTrib({ lista, carregando }: { lista: CClassTribNfse[]; carr
         {carregando ? (
           <p className="text-sm text-gray-500">Carregando cClassTrib…</p>
         ) : lista.length === 0 ? (
-          <EstadoVazio colecao="cClassTrib" />
+          <EstadoVazio colecao="cClassTrib" onRecarregar={onRecarregar} />
         ) : (
           <>
             <NotaBaseParcial quantidade={lista.length} />
@@ -252,9 +268,11 @@ function TabelaCClassTrib({ lista, carregando }: { lista: CClassTribNfse[]; carr
 function TabelaReducoesLc214({
   lista,
   carregando,
+  onRecarregar,
 }: {
   lista: ReducaoServicosLc214[]
   carregando: boolean
+  onRecarregar?: () => void
 }) {
   return (
     <Card>
@@ -262,7 +280,7 @@ function TabelaReducoesLc214({
         {carregando ? (
           <p className="text-sm text-gray-500">Carregando reduções da LC 214…</p>
         ) : lista.length === 0 ? (
-          <EstadoVazio colecao="reduções de serviços (LC 214)" />
+          <EstadoVazio colecao="reduções de serviços (LC 214)" onRecarregar={onRecarregar} />
         ) : (
           <>
             <NotaBaseParcial quantidade={lista.length} />
@@ -331,10 +349,13 @@ export default function TabelasServicos({
   cclass,
   reducoes,
   carregando,
+  onRecarregar,
 }: {
   cclass: CClassTribNfse[]
   reducoes: ReducaoServicosLc214[]
   carregando: boolean
+  /** Recuperação do EstadoVazio: renova sessão + relê as coleções (painel). */
+  onRecarregar?: () => void
 }) {
   return (
     <div className="space-y-6">
@@ -348,7 +369,7 @@ export default function TabelasServicos({
             sistema.
           </p>
         </div>
-        <TabelaCClassTrib lista={cclass} carregando={carregando} />
+        <TabelaCClassTrib lista={cclass} carregando={carregando} onRecarregar={onRecarregar} />
       </section>
 
       <section className="space-y-3">
@@ -359,7 +380,7 @@ export default function TabelasServicos({
             segurança.
           </p>
         </div>
-        <TabelaReducoesLc214 lista={reducoes} carregando={carregando} />
+        <TabelaReducoesLc214 lista={reducoes} carregando={carregando} onRecarregar={onRecarregar} />
       </section>
     </div>
   )

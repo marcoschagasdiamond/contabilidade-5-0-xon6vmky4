@@ -932,7 +932,9 @@ function CalculadoraConteudo() {
                 }}
               />
             )}
-            {moduloAtivo === 'servicos-reforma' && <ServicosReformaPainel />}
+            {moduloAtivo === 'servicos-reforma' && (
+              <ServicosReformaPainel rotaRetorno="/calculadora-ibs-cbs" />
+            )}
 
             {/* AVISO LEGAL E PREMISSAS */}
             <div className="mt-12 p-5 rounded-2xl bg-slate-100/80 border border-slate-200 text-slate-600 text-xs space-y-2">
